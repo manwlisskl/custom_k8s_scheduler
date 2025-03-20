@@ -1,6 +1,6 @@
 import yaml
 # from threading import thread
-import argparse as arpg
+# import argparse as arpg
 import re
 
 SCHEMA = {
@@ -93,7 +93,6 @@ def load_yaml(filepath):
         raise ValueError(f"Error parsing YAML file {filepath}: {e}")
     except FileNotFoundError:
         raise ValueError(f"File not found: {filepath}")
-
 
 
 def validate_structure(yaml_data, schema, recursive_limit, path=""):
@@ -194,5 +193,4 @@ if __name__ == "__main__":
         "--config", required=False, default="config.yaml", help="Path to the YAML config file to be validated.")
     args = vars(parser.parse_args())
     main(args['config'])
-
 
