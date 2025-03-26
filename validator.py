@@ -1,6 +1,5 @@
 import yaml
 # from threading import thread
-# import argparse as arpg
 import re
 
 SCHEMA = {
@@ -79,20 +78,14 @@ SCHEMA = {
 
 
 
-def load_yaml(filepath):
-    """
-    Loads and parses a YAML file into a Python dict.
-    Uses safe_load to avoid executing any potential
-    malicious code in YAML.
-    """
+def validate_runtime_spec(spec: dict, name: str, logger) -> None:
     try:
-        with open(filepath, 'r', encoding='utf-8') as f:
-            data = yaml.safe_load(f)
-            return data
-    except yaml.YAMLError as e:
-        raise ValueError(f"Error parsing YAML file {filepath}: {e}")
-    except FileNotFoundError:
-        raise ValueError(f"File not found: {filepath}")
+        validate_structure(spec, SCHEMA['application']['schema'], recursive_limit=1)
+        logger.info(f" Validation passed for '{name}'")
+    except ValueError as e:
+        logger.error(f" Validation failed for '{name}': {e}")
+        raise
+
 
 
 def validate_structure(yaml_data, schema, recursive_limit, path=""):
@@ -167,30 +160,5 @@ def validate_structure(yaml_data, schema, recursive_limit, path=""):
     else:
         raise ValueError(f"[ERROR] Invalid schema at '{path}'. Expected a dict but got {type(schema).__name__}.")
 
-
-def main(c):
-    # TODO this will change
-    config_path = c
-    # Load the YAML
-    config_data = load_yaml(config_path)
-
-    # Validate the structure
-    try:
-        validate_structure(config_data, SCHEMA, 1)
-        print("YAML structure is valid!")
-    except ValueError as e:
-        print(e)
-    # except Exception as e:
-    #     print(f"Recursion Limit reached{e}")
-
-
-
-if __name__ == "__main__":
-    parser = arpg.ArgumentParser(
-        description="Validate a YAML config file against an environment-based schema."
-    )
-    parser.add_argument(
-        "--config", required=False, default="config.yaml", help="Path to the YAML config file to be validated.")
-    args = vars(parser.parse_args())
-    main(args['config'])
+    
 
