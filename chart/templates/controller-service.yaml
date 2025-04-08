@@ -1,0 +1,20 @@
+{{- if .Values.service.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-api-service
+  namespace: {{ .Values.controller.namespace }}
+  annotations:
+    {{- toYaml .Values.service.loadBalancerAnnotations | nindent 4 }}
+spec:
+  selector:
+    app: {{ .Release.Name }}-controller
+  ports:
+    - protocol: TCP
+      port: {{ .Values.service.port }}
+      targetPort: {{ .Values.service.targetPort }}
+      {{- if eq .Values.service.type "NodePort" }}
+      nodePort: {{ .Values.service.nodePort }}
+      {{- end }}
+  type: {{ .Values.service.type }}
+{{- end }}

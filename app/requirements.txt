@@ -1,0 +1,6 @@
+﻿aiohttp
+kopf
+pyyaml
+kubernetes
+
+

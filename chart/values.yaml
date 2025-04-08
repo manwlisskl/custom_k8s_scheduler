@@ -1,0 +1,31 @@
+crd:
+  group: enact.eu
+  version: v1alpha1
+  scope: Namespaced
+  names:
+    plural: applicationruntimepolicies
+    singular: applicationruntimepolicy
+    kind: ApplicationRuntimePolicy
+    shortNames:
+      - apprtp
+
+controller:
+  image: your-dockerhub-username/runtimepolicy-controller:latest
+  pullPolicy: IfNotPresent
+  replicas: 1
+  serviceAccountName: runtimepolicy-controller-sa
+  namespace: kube-system # Default namespace for the controller
+  # Add any environment variables your controller needs
+  env: []
+  # Example:
+  # env:
+  #   - name: LOG_LEVEL
+  #     value: DEBUG
+
+service:
+  enabled: true # Enable the API service
+  type: ClusterIP
+  port: 80
+  targetPort: 8080
+  nodePort: 30080
+  loadBalancerAnnotations: {}

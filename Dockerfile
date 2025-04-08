@@ -1,7 +1,7 @@
-from python:3.14-rc-alpine 
+FROM python:3.10-rc-alpine 
 
 WORKDIR /app
-COPY . .
+COPY ./app .
 RUN pip install --no-cache-dir -r requirements.txt
 
 CMD ["python3", "api.py"]
