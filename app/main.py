@@ -76,3 +76,4 @@ if __name__ == "__main__":
     # kopf.run(log_level=logging.INFO, standalone=True)
     startup(logger)
     # app.run(host='0.0.0.0', port=8080, debug=False, use_reloader=False)
+    print("started")
