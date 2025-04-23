@@ -10,11 +10,11 @@ crd:
       - apprtp
 
 controller:
-  image: your-dockerhub-username/runtimepolicy-controller:latest
-  pullPolicy: IfNotPresent
+  image: gitlab.ithaca.ece.uowm.gr:5050/enact/application-policy-model-validator:master
+  pullPolicy: Always
   replicas: 1
   serviceAccountName: runtimepolicy-controller-sa
-  namespace: kube-system # Default namespace for the controller
+  namespace: enact # Default namespace for the controller
   # Add any environment variables your controller needs
   env: []
   # Example:
