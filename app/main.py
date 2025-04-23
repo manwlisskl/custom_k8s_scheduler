@@ -71,4 +71,8 @@ def run_flask_app(logger: kopf.Logger):
 
 
 if __name__ == "__main__":
-    kopf.run(verbose=True, log_level=logging.INFO, standalone=True)
+    logger = logging.Logger("Runtime Policy Operator")
+    # logger.info("Starting Flask API server on port 8080...")
+    # kopf.run(log_level=logging.INFO, standalone=True)
+    startup(logger)
+    # app.run(host='0.0.0.0', port=8080, debug=False, use_reloader=False)
