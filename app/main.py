@@ -7,7 +7,7 @@ import threading
 from flask import Flask, jsonify, request
 
 
-@kopf.on.create('runtimepolicy.enact.eu', version='v1alpha1')
+@kopf.on.create('runtimepolicies.enact.eu', version='v1alpha1')
 def validate_on_create(spec, name, namespace, logger, **kwargs):
     logger.info(f"[INSERT] New sApplicationRuntimePolicy '{name}' in namespace '{namespace}'")
     try:
@@ -18,7 +18,7 @@ def validate_on_create(spec, name, namespace, logger, **kwargs):
         raise kopf.PermanentError(f"Validation failed: {e}")
 
 
-@kopf.on.update('runtimepolicy.enact.eu', version='v1alpha1')
+@kopf.on.update('runtimepolicies.enact.eu', version='v1alpha1')
 def on_update(spec, name, namespace, logger, **kwargs):
     logger.info(f"[UPDATE] ApplicationRuntimePolicy '{name}' updated in namespace '{namespace}'")
     try:
@@ -29,7 +29,7 @@ def on_update(spec, name, namespace, logger, **kwargs):
         raise kopf.PermanentError(f"Validation failed: {e}")
 
 
-@kopf.on.delete('runtimepolicy.enact.eu', version='v1alpha1')
+@kopf.on.delete('runtimepolicies.enact.eu', version='v1alpha1')
 def on_delete(name, namespace, logger, **kwargs):
     logger.info(f"[DELETE] ApplicationRuntimePolicy '{name}' deleted from namespace '{namespace}'")
 
