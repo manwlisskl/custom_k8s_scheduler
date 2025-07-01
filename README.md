@@ -1,26 +1,18 @@
 #  Application Runtime Operator (Kopf-based)
 
-
 This operator is designed to validate **ApplicationRuntime** resources in a Kubernetes cluster, ensuring they conform to strict schema and format rules. The operator is implemented using [Kopf (Kubernetes Operator Pythonic Framework)](https://kopf.readthedocs.io/en/stable/)
 
 
 ---
 
+## Dependencies
 
-##  Project Goal
+This system is based on several open-source tools and technologies:
 
-
-This project implements the **Kubernetes Operator pattern**, as described in the [official documentation](https://kubernetes.io/docs/concepts/extend-kubernetes/operator/).
-
-
-The goal is to
-- Extend Kubernetes functionality using **Custom Resource Definitions (CRDs)
-- React to the lifecycle of custom resources (`create`, `update`, `delete`)
-- Validate the resource spec based on a structured schema
-- Block or warn against invalid configurations
-
-
----
+- Python (Flask, kopf)
+- Kubernetes (CRDs, RBAC, Services)
+- Helm
+- Docker
 
 
 ##  How It Works
@@ -41,6 +33,11 @@ The goal is to
 
 ---
 
+## Deployment
+
+All components are deployed within the `enact` namespace by default. If you wish to use a different namespace, update `values.yaml` accordingly.
+
+---
 
 ##  Operator Lifecycle
 
@@ -56,15 +53,64 @@ The goal is to
 ---
 
 
-## REquirements
+## Helm Installation
 
+Ensure you have access to the internal GitLab Docker registry before proceeding.
 
-- Python 3.14 (Alpine)
-- Kopf
-- PyYAML
-- Kubernetes Python client
+```bash
+helm upgrade --install runtimepolicy-enact-eu ./chart/ \
+  --namespace enact --create-namespace
 
-
+```
 ---
 
+## Docker Image
 
+To build and run locally (or in CI):
+
+```bash
+docker build -t application-policy-model-validator:latest .
+docker run -p 8080:8080 application-policy-model-validator:latest
+```
+  ---
+
+ ## Custom Resource Definition (CRD)
+
+The system defines a custom resource: RuntimePolicy (group: enact.eu, version: v1alpha1).
+
+Apply the CRD manually (optional, Helm does this by default):
+
+```bash
+kubectl apply -f chart/runtimepolicies.yaml
+
+  ---
+```
+  ---
+
+ ## API Endpoints
+
+Once deployed, the Flask API provides these endpoints:
+
+| Endpoint | Description |
+|-------|--------|
+| /healthz	 | Returns health status of the service |
+| /check (POST) | Validates a given application policy (YAML) |
+| /logs | Shows logs from validation events |
+
+
+ ## Development Notes
+
+The validation logic is in validator.py, which enforces schema rules using recursion and regex matching.
+
+The operator (using Kopf) watches for create/update/delete events on RuntimePolicy resources.
+
+  ---
+
+ ## Uninstall
+
+To remove all APMV resources:
+
+```bash
+helm uninstall runtimepolicy-enact-eu -n enact
+```
+  ---

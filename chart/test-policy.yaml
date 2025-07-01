@@ -1,0 +1,49 @@
+apiVersion: enact.eu/v1alpha1
+kind: RuntimePolicy
+metadata:
+  name: test-policy
+  namespace: enact
+spec:
+  performance:
+    cpu:
+      family: Intel
+      instructions: [SSE, AVX]
+      cores:
+        min: 2
+        max: 4
+    hardware:
+      gpu:
+        model: RTX 3060
+        memory: 8.0Gi
+        tensorUnits: 4
+      fpga:
+        gates: 100000
+        interfaces: [PCIe, USB]
+      nic:
+        speed: 1.0GbE
+        supportedTechnologies: [SR-IOV, RDMA]
+    ram:
+      capacity: 16.0Gi
+      timings: 3200.0Mhz
+  dataStorage:
+    storageMediumType: SSD
+    volume: 1.0TB
+    locations: [/mnt/ssd]
+  network:
+    capacity:
+      bandwidth: 1.0Gbps/1.0Gbps
+      latency: 10.0ms
+      jitter: 1.0ms
+  security:
+    encryption: AES-256
+  privacy:
+    dataNature: [sensitive]    
+  energy:
+    consumption: 0.2KW
+    greenEnergyMix: 0.6
+  technicalDetails:
+    developmentEnvironment: [PyCharm]
+    os: [Ubuntu]
+    executionEnv:
+      runtime: [Python 3.8]
+      libs: [kopf, flask]

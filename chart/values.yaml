@@ -10,12 +10,16 @@ crd:
       - apprtp
 
 controller:
-  image: gitlab.ithaca.ece.uowm.gr:5050/enact/application-policy-model-validator:master
-  pullPolicy: Always
+  image:
+    repository: gitlab.ithaca.ece.uowm.gr:5050/enact/application-policy-model-validator
+    tag: john
+    pullPolicy: Always
   replicas: 1
   serviceAccountName: runtimepolicy-controller-sa
   namespace: enact # Default namespace for the controller
   # Add any environment variables your controller needs
+  imagePullSecrets:
+    - name: enact-registry
   env: []
   # Example:
   # env:
