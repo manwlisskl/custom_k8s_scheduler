@@ -4,6 +4,8 @@ metadata:
   name: runtimepolicies.enact.eu
 spec:
   group: enact.eu
+  preserveUnknownFields: false
+  scope: Namespaced
   versions:
     - name: v1alpha1
       served: true

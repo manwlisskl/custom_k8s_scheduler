@@ -18,8 +18,8 @@ spec:
         - name: enact-registry
       containers:
         - name: controller
-          image: {{ .Values.controller.image }}
-          imagePullPolicy: {{ .Values.controller.pullPolicy }}
+          image: "{{ .Values.controller.image.repository }}:{{ .Values.controller.image.tag }}"
+          imagePullPolicy: {{ .Values.controller.image.pullPolicy }}
           ports:
             - containerPort: {{ .Values.service.targetPort }}
           env:

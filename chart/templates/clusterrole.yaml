@@ -1,0 +1,12 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: runtimepolicy-validator
+rules:
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["create", "patch"]
+  - apiGroups: ["enact.eu"]
+    resources: ["runtimepolicies"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+
