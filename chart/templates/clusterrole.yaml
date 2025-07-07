@@ -15,5 +15,6 @@ rules:
   - apiGroups: ["enact.eu"]
     resources: ["runtimepolicies/status"]
     verbs: ["patch", "update"]
+    
 
 
