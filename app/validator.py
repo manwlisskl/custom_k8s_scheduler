@@ -85,15 +85,23 @@ def validate_runtime_spec(spec: dict, name: str, logger) -> None:
         if not application:
             raise ValueError("Missing 'application' field in spec.")
 
-        # 🔍 Show the keys in the schema and in the actual object
+        # 🔍 Debugging: show actual vs expected schema keys
         logger.debug(f"[DEBUG] SCHEMA keys: {list(SCHEMA['application']['schema'].keys())}")
         logger.debug(f"[DEBUG] Application keys to validate: {list(application.keys())}")
 
-        validate_structure(application, SCHEMA['application']['schema'], recursive_limit=0)
-        logger.info(f"Validation passed for '{name}'")
+        # ✅ Correct structure call: keep the 'application' key in both
+        validate_structure(
+            {"application": application},
+            {"application": SCHEMA["application"]},
+            recursive_limit=0
+        )
+
+        logger.info(f"[✓] Validation passed for '{name}'")
+
     except Exception as e:
-        logger.error(f"Validation failed for '{name}': {e}")
+        logger.error(f"[✗] Validation failed for '{name}': {e}")
         raise
+
 
 
 
