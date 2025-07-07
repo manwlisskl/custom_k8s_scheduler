@@ -139,6 +139,8 @@ def validate_on_create(spec, name, namespace, patch, logger, **kwargs):
 
         # ✅ Update status
         patch.status['validation'] = "success"
+        logger.info(f"📌 Patch status update requested: {patch.status}")
+
 
     except ValueError as e:
         error_message = f"[✗] Validation failed for '{name}': {e}"
@@ -147,6 +149,7 @@ def validate_on_create(spec, name, namespace, patch, logger, **kwargs):
 
         # ❌ Still patch status even on error
         patch.status['validation'] = f"failed: {str(e)}"
+        logger.info(f"📌 Patch status update requested: {patch.status}")
         raise kopf.PermanentError(f"Validation failed: {e}")
     
 @kopf.on.update('runtimepolicies.enact.eu', version='v1alpha1')
