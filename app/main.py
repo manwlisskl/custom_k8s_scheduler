@@ -136,19 +136,19 @@ def validate_on_create(spec, name, namespace, patch, logger, **kwargs):
         success_message = f"[✓] Validation passed for RuntimePolicy '{name}'."
         logger.info(success_message)
         validation_logs.append(success_message)
-        
-        # ✅ Set status field
+
+        # ✅ Update status
         patch.status['validation'] = "success"
 
     except ValueError as e:
         error_message = f"[✗] Validation failed for '{name}': {e}"
         logger.error(error_message)
         validation_logs.append(error_message)
-        
-        # ❌ Still set status, even on failure
+
+        # ❌ Still patch status even on error
         patch.status['validation'] = f"failed: {str(e)}"
         raise kopf.PermanentError(f"Validation failed: {e}")
- 
+    
 @kopf.on.update('runtimepolicies.enact.eu', version='v1alpha1')
 def on_update(spec, name, namespace, patch, logger, **kwargs):
     message = f"[UPDATE] RuntimePolicy '{name}' updated in namespace '{namespace}'."
@@ -160,14 +160,14 @@ def on_update(spec, name, namespace, patch, logger, **kwargs):
         success_message = f"[✓] Updated spec passed validation for RuntimePolicy '{name}'."
         logger.info(success_message)
         validation_logs.append(success_message)
-        
+
         patch.status['validation'] = "success"
 
     except ValueError as e:
         error_message = f"[✗] Validation failed on update for '{name}': {e}"
         logger.error(error_message)
         validation_logs.append(error_message)
-        
+
         patch.status['validation'] = f"failed: {str(e)}"
         raise kopf.PermanentError(f"Validation failed: {e}")
  
