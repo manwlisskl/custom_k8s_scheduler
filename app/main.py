@@ -56,30 +56,38 @@ def get_policies_for_deployment(namespace, deployment):
             return jsonify({"error": f"Failed to fetch RuntimePolicies: {resp.text}"}), 500
 
         all_policies = resp.json().get("items", [])
-        matched = []
-
+        valid_policies = []
         for policy in all_policies:
-            spec = policy.get("spec", {})
-            app = spec.get("application", {})
-            match_labels = app.get("matchLabels", {})
-            if all(k in deploy_labels and deploy_labels[k] == v for k, v in match_labels.items()):
-                if summary_mode:
-                    matched.append({
-                        "name": policy["metadata"]["name"],
-                        "namespace": policy["metadata"]["namespace"],
-                        "matchLabels": match_labels,
-                        "summary": {
-                            "cpu": app.get("performance", {}).get("cpu", {}),
-                            "gpu": app.get("performance", {}).get("hardware", {}).get("gpu", {}),
-                            "ram": app.get("performance", {}).get("ram", {}),
-                            "storage": app.get("data_storage", {}),
-                            "network": app.get("network", {}).get("capacity", {}),
-                            "security": app.get("security", {}),
-                            "privacy": app.get("privacy", {}),
-                        }
-                    })
-                else:
-                    matched.append(policy)
+            status = policy.get("status", {})
+            if status.get("validation") == "success":
+                valid_policies.append(policy)
+            else:
+                logger.warning(f"[✗] Skipping invalid policy '{policy['metadata']['name']}' due to failed validation: {status.get('validation')}")
+            matched = []
+
+            for policy in valid_policies:
+                spec = policy.get("spec", {})
+                app = spec.get("application", {})
+                match_labels = app.get("matchLabels", {})
+                if all(k in deploy_labels and deploy_labels[k] == v for k, v in match_labels.items()):
+                    if summary_mode:
+                        matched.append({
+                            "name": policy["metadata"]["name"],
+                            "namespace": policy["metadata"]["namespace"],
+                            "matchLabels": match_labels,
+                            "summary": {
+                                "cpu": app.get("performance", {}).get("cpu", {}),
+                                "gpu": app.get("performance", {}).get("hardware", {}).get("gpu", {}),
+                                "ram": app.get("performance", {}).get("ram", {}),
+                                "storage": app.get("data_storage", {}),
+                                "network": app.get("network", {}).get("capacity", {}),
+                                "security": app.get("security", {}),
+                                "privacy": app.get("privacy", {}),
+                            }
+                        })
+                    else:
+                        matched.append(policy)
+
 
         if not matched:
             return jsonify({"message": f"No policies matched for deployment '{deployment}'."}), 200
