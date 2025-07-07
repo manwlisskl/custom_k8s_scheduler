@@ -25,44 +25,44 @@ app = Flask("Application Policy Validator")
 @app.route('/deployments/<namespace>/<deployment>/policies', methods=['GET'])
 def get_policies_for_deployment(namespace, deployment):
     try:
+        matched = []
+        for policy in valid_policies:
+            try:
+                spec = policy.get("spec", {})
+                app = spec.get("application", {})
+                match_labels = app.get("matchLabels", {})
+
+                # Log for debugging
+                logger.debug(f"Checking policy '{policy.get('metadata', {}).get('name')}' with matchLabels: {match_labels}")
+                logger.debug(f"Deployment labels: {deploy_labels}")
+
+                if all(k in deploy_labels and deploy_labels[k] == v for k, v in match_labels.items()):
+                    if summary_mode:
+                        matched.append({
+                            "name": policy.get("metadata", {}).get("name"),
+                            "namespace": policy.get("metadata", {}).get("namespace"),
+                            "matchLabels": match_labels,
+                            "summary": {
+                                "cpu": app.get("performance", {}).get("cpu", {}),
+                                "gpu": app.get("performance", {}).get("hardware", {}).get("gpu", {}),
+                                "ram": app.get("performance", {}).get("ram", {}),
+                                "storage": app.get("data_storage", {}),
+                                "network": app.get("network", {}).get("capacity", {}),
+                                "security": app.get("security", {}),
+                                "privacy": app.get("privacy", {}),
+                            }
+                        })
+                    else:
+                        matched.append(policy)
+            except Exception as e:
+                logger.error(f"[✗] Error while matching policy '{policy.get('metadata', {}).get('name')}': {e}")
+
         # ... previous code unchanged ...
 
         # === Match valid policies against Deployment labels ===
-        matched = []
-        for policy in valid_policies:
-            spec = policy.get("spec", {})
-            app = spec.get("application", {})
-            match_labels = app.get("matchLabels", {})
-
-            if all(k in deploy_labels and deploy_labels[k] == v for k, v in match_labels.items()):
-                if summary_mode:
-                    matched.append({
-                        "name": policy["metadata"]["name"],
-                        "namespace": policy["metadata"]["namespace"],
-                        "matchLabels": match_labels,
-                        "summary": {
-                            "cpu": app.get("performance", {}).get("cpu", {}),
-                            "gpu": app.get("performance", {}).get("hardware", {}).get("gpu", {}),
-                            "ram": app.get("performance", {}).get("ram", {}),
-                            "storage": app.get("data_storage", {}),
-                            "network": app.get("network", {}).get("capacity", {}),
-                            "security": app.get("security", {}),
-                            "privacy": app.get("privacy", {}),
-                        }
-                    })
-                else:
-                    matched.append(policy)
-
-        # ✅ Now correctly outside the loop
-        if not matched:
-            return jsonify({"message": f"No policies matched for deployment '{deployment}'."}), 200
-
-        return jsonify({"matched_policies": matched}), 200
-
-    except Exception as e:
-        logger.error(f"[✗] Internal error while processing policies: {e}")
-        return jsonify({"error": "Internal server error"}), 500
-
+       
+       
+        
    
 @app.route('/healthz')
 def healthz():
