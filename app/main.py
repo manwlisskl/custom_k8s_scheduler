@@ -59,9 +59,6 @@ def get_policies_for_deployment(namespace, deployment):
         matched = []
 
         for policy in all_policies:
-            # Skip if validation failed
-            if policy.get("status", {}).get("validation") != "success":
-                continue
             spec = policy.get("spec", {})
             app = spec.get("application", {})
             match_labels = app.get("matchLabels", {})
@@ -129,32 +126,39 @@ def startup(**_):
     logger.info("✅ Flask API server thread started.")
  
 @kopf.on.create('runtimepolicies.enact.eu', version='v1alpha1')
-def validate_on_create(spec, name, namespace, patch, logger, **kwargs):
-    logger.info(f"[CREATE] RuntimePolicy '{name}' in namespace '{namespace}'")
-
+def validate_on_create(spec, name, namespace, **kwargs):
+    message = f"[INSERT] RuntimePolicy '{name}' created in namespace '{namespace}'."
+    logger.info(message)
+    validation_logs.append(message)
+ 
     try:
         validate_runtime_spec(dict(spec), name, logger)
-        logger.info(f"[✓] Validation passed for RuntimePolicy '{name}'")
-        patch.status['validation'] = "success"
-
+        success_message = f"[✓] Validation passed for RuntimePolicy '{name}'."
+        logger.info(success_message)
+        validation_logs.append(success_message)
     except ValueError as e:
-        logger.error(f"[✗] Validation failed for '{name}': {e}")
-        patch.status['validation'] = f"failed: {str(e)}"
-
-
+        error_message = f"[✗] Validation failed for '{name}': {e}"
+        logger.error(error_message)
+        validation_logs.append(error_message)
+        raise kopf.PermanentError(f"Validation failed: {e}")
+ 
 @kopf.on.update('runtimepolicies.enact.eu', version='v1alpha1')
-def validate_on_update(spec, name, namespace, patch, logger, **kwargs):
-    logger.info(f"[UPDATE] RuntimePolicy '{name}' in namespace '{namespace}'")
-
+def on_update(spec, name, namespace, **kwargs):
+    message = f"[UPDATE] RuntimePolicy '{name}' updated in namespace '{namespace}'."
+    logger.info(message)
+    validation_logs.append(message)
+ 
     try:
         validate_runtime_spec(dict(spec), name, logger)
-        logger.info(f"[✓] Updated spec passed validation for RuntimePolicy '{name}'")
-        patch.status['validation'] = "success"
-
+        success_message = f"[✓] Updated spec passed validation for RuntimePolicy '{name}'."
+        logger.info(success_message)
+        validation_logs.append(success_message)
     except ValueError as e:
-        logger.error(f"[✗] Validation failed on update for '{name}': {e}")
-        patch.status['validation'] = f"failed: {str(e)}"
-
+        error_message = f"[✗] Validation failed on update for '{name}': {e}"
+        logger.error(error_message)
+        validation_logs.append(error_message)
+        raise kopf.PermanentError(f"Validation failed: {e}")
+ 
 @kopf.on.delete('runtimepolicies.enact.eu', version='v1alpha1')
 def on_delete(name, namespace, **kwargs):
     message = f"[DELETE] RuntimePolicy '{name}' deleted from namespace '{namespace}'."
