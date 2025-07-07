@@ -25,49 +25,7 @@ app = Flask("Application Policy Validator")
 @app.route('/deployments/<namespace>/<deployment>/policies', methods=['GET'])
 def get_policies_for_deployment(namespace, deployment):
     try:
-        # Check if user asked for summary
-        summary_mode = request.args.get("summary", "false").lower() == "true"
-
-        # === Get Deployment Labels ===
-        k8s_host = f"https://{os.environ['KUBERNETES_SERVICE_HOST']}:{os.environ['KUBERNETES_SERVICE_PORT']}"
-        token_path = "/var/run/secrets/kubernetes.io/serviceaccount/token"
-        ca_path = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
-
-        with open(token_path, 'r') as f:
-            token = f.read()
-
-        headers = {
-            "Authorization": f"Bearer {token}",
-            "Accept": "application/json"
-        }
-
-        # Get Deployment metadata
-        deploy_url = f"{k8s_host}/apis/apps/v1/namespaces/{namespace}/deployments/{deployment}"
-        resp = requests.get(deploy_url, headers=headers, verify=ca_path)
-        if resp.status_code != 200:
-            return jsonify({"error": f"Deployment not found: {resp.text}"}), 404
-
-        deploy_labels = resp.json().get("metadata", {}).get("labels", {})
-
-        # === Get All RuntimePolicies ===
-        policy_url = f"{k8s_host}/apis/enact.eu/v1alpha1/namespaces/{namespace}/runtimepolicies"
-        resp = requests.get(policy_url, headers=headers, verify=ca_path)
-        if resp.status_code != 200:
-            return jsonify({"error": f"Failed to fetch RuntimePolicies: {resp.text}"}), 500
-
-        all_policies = resp.json().get("items", [])
-        # === Filter out invalid RuntimePolicies ===
-        valid_policies = []
-        for policy in all_policies:
-            status = policy.get("status", {})
-            validation_result = status.get("validation")
-            policy_name = policy["metadata"]["name"]
-
-            if validation_result == "success":
-                logger.info(f"[✓] Valid policy found: {policy_name}")
-                valid_policies.append(policy)
-            else:
-                logger.warning(f"[✗] Skipping invalid policy '{policy_name}' due to failed validation: {validation_result}")
+        # ... previous code unchanged ...
 
         # === Match valid policies against Deployment labels ===
         matched = []
@@ -95,12 +53,15 @@ def get_policies_for_deployment(namespace, deployment):
                 else:
                     matched.append(policy)
 
+        # ✅ Now correctly outside the loop
+        if not matched:
+            return jsonify({"message": f"No policies matched for deployment '{deployment}'."}), 200
 
+        return jsonify({"matched_policies": matched}), 200
 
-                if not matched:
-                    return jsonify({"message": f"No policies matched for deployment '{deployment}'."}), 200
-
-                return jsonify({"matched_policies": matched}), 200
+    except Exception as e:
+        logger.error(f"[✗] Internal error while processing policies: {e}")
+        return jsonify({"error": "Internal server error"}), 500
 
    
 @app.route('/healthz')
