@@ -102,10 +102,7 @@ def get_policies_for_deployment(namespace, deployment):
 
                 return jsonify({"matched_policies": matched}), 200
 
-            except Exception as e:
-                return jsonify({"error": f"Internal error: {str(e)}"}), 500
-
-    
+   
 @app.route('/healthz')
 def healthz():
     return jsonify({"status": "ok"})
