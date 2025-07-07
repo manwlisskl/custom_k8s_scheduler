@@ -12,7 +12,7 @@ crd:
 controller:
   image:
     repository: gitlab.ithaca.ece.uowm.gr:5050/enact/application-policy-model-validator
-    tag: john
+    tag: test
     pullPolicy: Always
   replicas: 1
   serviceAccountName: runtimepolicy-controller-sa

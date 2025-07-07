@@ -21,7 +21,54 @@ validation_logs = []
  
 # === Flask App Setup ===
 app = Flask("Application Policy Validator")
- 
+
+@app.route('/deployments/<namespace>/<deployment>/policies', methods=['GET'])
+def get_policies_for_deployment(namespace, deployment):
+    try:
+        # === Get the Deployment labels from Kubernetes ===
+        k8s_host = f"https://{os.environ['KUBERNETES_SERVICE_HOST']}:{os.environ['KUBERNETES_SERVICE_PORT']}"
+        token_path = "/var/run/secrets/kubernetes.io/serviceaccount/token"
+        ca_path = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
+
+        with open(token_path, 'r') as f:
+            token = f.read()
+
+        headers = {
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/json"
+        }
+
+        # Get deployment info
+        deploy_url = f"{k8s_host}/apis/apps/v1/namespaces/{namespace}/deployments/{deployment}"
+        resp = requests.get(deploy_url, headers=headers, verify=ca_path)
+        if resp.status_code != 200:
+            return jsonify({"error": f"Deployment not found: {resp.text}"}), 404
+
+        deploy_labels = resp.json().get("metadata", {}).get("labels", {})
+
+        # === Get all RuntimePolicies ===
+        policy_url = f"{k8s_host}/apis/enact.eu/v1alpha1/runtimepolicies"
+        resp = requests.get(policy_url, headers=headers, verify=ca_path)
+        if resp.status_code != 200:
+            return jsonify({"error": f"Failed to fetch RuntimePolicies: {resp.text}"}), 500
+
+        all_policies = resp.json().get("items", [])
+        matched = []
+
+        for policy in all_policies:
+            spec = policy.get("spec", {})
+            match_labels = spec.get("application", {}).get("matchLabels", {})
+            if all(k in deploy_labels and deploy_labels[k] == v for k, v in match_labels.items()):
+                matched.append(policy)
+
+        if not matched:
+            return jsonify({"message": f"No policies matched for deployment '{deployment}'."}), 200
+
+        return jsonify({"matched_policies": matched}), 200
+
+    except Exception as e:
+        return jsonify({"error": f"Internal error: {str(e)}"}), 500
+    
 @app.route('/healthz')
 def healthz():
     return jsonify({"status": "ok"})
