@@ -81,8 +81,10 @@ SCHEMA = {
 
 def validate_runtime_spec(spec: dict, name: str, logger) -> None:
     try:
-        validate_structure(
-            spec, SCHEMA['application']['schema'], recursive_limit=1)
+        application = spec.get("application", None)
+        if not application:
+            raise ValueError("Missing 'application' field in spec.")
+        validate_structure(application, SCHEMA['application']['schema'], recursive_limit=1)
         logger.info(f" Validation passed for '{name}'")
     except ValueError as e:
         logger.error(f" Validation failed for '{name}': {e}")
