@@ -142,7 +142,7 @@ def validate_on_create(spec, name, namespace, patch, **kwargs):
 
         # ✅ Patch status to indicate success
         patch.status['validation'] = 'success'
-
+        return patch
     except ValueError as e:
         error_message = f"[✗] Validation failed for '{name}': {e}"
         logger.error(error_message)
@@ -150,6 +150,7 @@ def validate_on_create(spec, name, namespace, patch, **kwargs):
 
         # ❌ Patch status to indicate failure reason
         patch.status['validation'] = f'failed: {str(e)}'
+        return patch
 
         raise kopf.PermanentError(f"Validation failed: {e}")
     
@@ -167,6 +168,7 @@ def on_update(spec, name, namespace, patch, **kwargs):
 
         # ✅ Patch status to indicate success
         patch.status['validation'] = 'success'
+        return patch
 
     except ValueError as e:
         error_message = f"[✗] Validation failed on update for '{name}': {e}"
@@ -175,6 +177,7 @@ def on_update(spec, name, namespace, patch, **kwargs):
 
         # ❌ Patch status to indicate failure reason
         patch.status['validation'] = f'failed: {str(e)}'
+        return patch
 
         raise kopf.PermanentError(f"Validation failed: {e}")
  
