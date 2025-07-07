@@ -12,5 +12,8 @@ rules:
   - apiGroups: ["apps"]
     resources: ["deployments"]
     verbs: ["get", "list"]
+  - apiGroups: ["enact.eu"]
+    resources: ["runtimepolicies/status"]
+    verbs: ["patch", "update"]
 
 
