@@ -140,17 +140,16 @@ def validate_on_create(spec, name, namespace, patch, **kwargs):
         logger.info(success_message)
         validation_logs.append(success_message)
 
-        # ✅ Patch status to indicate success
-        patch.status['validation'] = 'success'
-        return patch
+        # ✅ Set status field correctly using patch.set()
+        patch.set(['status', 'validation'], 'success')
+
     except ValueError as e:
         error_message = f"[✗] Validation failed for '{name}': {e}"
         logger.error(error_message)
         validation_logs.append(error_message)
 
-        # ❌ Patch status to indicate failure reason
-        patch.status['validation'] = f'failed: {str(e)}'
-        return patch
+        # ❌ Set failure message in status using patch.set()
+        patch.set(['status', 'validation'], f'failed: {str(e)}')
 
         raise kopf.PermanentError(f"Validation failed: {e}")
     
@@ -166,20 +165,19 @@ def on_update(spec, name, namespace, patch, **kwargs):
         logger.info(success_message)
         validation_logs.append(success_message)
 
-        # ✅ Patch status to indicate success
-        patch.status['validation'] = 'success'
-        return patch
+        # ✅ Set updated success status
+        patch.set(['status', 'validation'], 'success')
 
     except ValueError as e:
         error_message = f"[✗] Validation failed on update for '{name}': {e}"
         logger.error(error_message)
         validation_logs.append(error_message)
 
-        # ❌ Patch status to indicate failure reason
-        patch.status['validation'] = f'failed: {str(e)}'
-        return patch
+        # ❌ Set updated failure status
+        patch.set(['status', 'validation'], f'failed: {str(e)}')
 
         raise kopf.PermanentError(f"Validation failed: {e}")
+
  
 @kopf.on.delete('runtimepolicies.enact.eu', version='v1alpha1')
 def on_delete(name, namespace, **kwargs):
