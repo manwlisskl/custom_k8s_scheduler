@@ -129,54 +129,40 @@ def startup(**_):
     logger.info("✅ Flask API server thread started.")
  
 @kopf.on.create('runtimepolicies.enact.eu', version='v1alpha1')
-def validate_on_create(spec, name, namespace, patch, **kwargs):
-    message = f"[INSERT] RuntimePolicy '{name}' created in namespace '{namespace}'."
-    logger.info(message)
-    validation_logs.append(message)
+def validate_on_create(spec, name, namespace, **kwargs):
+    logger.info(f"[INSERT] RuntimePolicy '{name}' created in namespace '{namespace}'.")
 
     try:
         validate_runtime_spec(dict(spec), name, logger)
-        success_message = f"[✓] Validation passed for RuntimePolicy '{name}'."
-        logger.info(success_message)
-        validation_logs.append(success_message)
+        logger.info(f"[✓] Validation passed for RuntimePolicy '{name}'.")
 
-        # ✅ Set status field correctly using patch.set()
-        patch.set(['status', 'validation'], 'success')
+        # ✅ Patch the status field to indicate success
+        return {"validation": "success"}
 
     except ValueError as e:
-        error_message = f"[✗] Validation failed for '{name}': {e}"
-        logger.error(error_message)
-        validation_logs.append(error_message)
+        logger.error(f"[✗] Validation failed for '{name}': {e}")
 
-        # ❌ Set failure message in status using patch.set()
-        patch.set(['status', 'validation'], f'failed: {str(e)}')
-
-        raise kopf.PermanentError(f"Validation failed: {e}")
+        # ❌ Patch the status field with failure reason
+        return {"validation": f"failed: {str(e)}"}
+    
     
 @kopf.on.update('runtimepolicies.enact.eu', version='v1alpha1')
-def on_update(spec, name, namespace, patch, **kwargs):
-    message = f"[UPDATE] RuntimePolicy '{name}' updated in namespace '{namespace}'."
-    logger.info(message)
-    validation_logs.append(message)
+def on_update(spec, name, namespace, **kwargs):
+    logger.info(f"[UPDATE] RuntimePolicy '{name}' updated in namespace '{namespace}'.")
 
     try:
         validate_runtime_spec(dict(spec), name, logger)
-        success_message = f"[✓] Updated spec passed validation for RuntimePolicy '{name}'."
-        logger.info(success_message)
-        validation_logs.append(success_message)
+        logger.info(f"[✓] Updated spec passed validation for RuntimePolicy '{name}'.")
 
-        # ✅ Set updated success status
-        patch.set(['status', 'validation'], 'success')
+        # ✅ Update status to reflect success
+        return {"validation": "success"}
 
     except ValueError as e:
-        error_message = f"[✗] Validation failed on update for '{name}': {e}"
-        logger.error(error_message)
-        validation_logs.append(error_message)
+        logger.error(f"[✗] Validation failed on update for '{name}': {e}")
 
-        # ❌ Set updated failure status
-        patch.set(['status', 'validation'], f'failed: {str(e)}')
+        # ❌ Return failure reason in status
+        return {"validation": f"failed: {str(e)}"}
 
-        raise kopf.PermanentError(f"Validation failed: {e}")
 
  
 @kopf.on.delete('runtimepolicies.enact.eu', version='v1alpha1')
