@@ -1,5 +1,5 @@
 import re
-
+import traceback
 SCHEMA = {
     'application': {'type': 'dict', "required": True, 'schema': {
         'matchLabels': {
@@ -79,25 +79,26 @@ SCHEMA = {
 }
 
 
+import traceback
+
 def validate_runtime_spec(spec: dict, name: str, logger) -> None:
     try:
         application = spec.get("application", None)
         if not application:
             raise ValueError("Missing 'application' field in spec.")
 
-        # 🔍 Log the expected and actual keys
         logger.debug(f"[DEBUG] SCHEMA keys: {list(SCHEMA['application']['schema'].keys())}")
         logger.debug(f"[DEBUG] Application keys to validate: {list(application.keys())}")
 
-        # 🧪 Perform validation
         validate_structure(application, SCHEMA['application']['schema'], recursive_limit=0)
 
-        # ✅ Final success log
         logger.info(f"[✓] Full validation complete for '{name}' ✅")
 
     except Exception as e:
         logger.error(f"Validation failed for '{name}': {e}")
+        logger.error(traceback.format_exc())  # <-- ✅ Add this line
         raise
+
 
 
 def validate_structure(yaml_data, schema, recursive_limit, path=""):
