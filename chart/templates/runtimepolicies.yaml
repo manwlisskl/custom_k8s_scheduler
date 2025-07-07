@@ -154,3 +154,5 @@ spec:
                               type: array
                               items:
                                 type: string
+      subresources:
+        status: {}
