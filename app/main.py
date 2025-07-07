@@ -129,42 +129,28 @@ def startup(**_):
     logger.info("✅ Flask API server thread started.")
  
 @kopf.on.create('runtimepolicies.enact.eu', version='v1alpha1')
-def validate_on_create(spec, name, namespace, **kwargs):
+def validate_on_create(spec, name, namespace, patch, logger, **kwargs):
     logger.info(f"[INSERT] RuntimePolicy '{name}' created in namespace '{namespace}'.")
-
     try:
         validate_runtime_spec(dict(spec), name, logger)
         logger.info(f"[✓] Validation passed for RuntimePolicy '{name}'.")
-
-        # ✅ Patch the status field to indicate success
-        return {"validation": "success"}
-
+        patch.status['validation'] = "success"
     except ValueError as e:
         logger.error(f"[✗] Validation failed for '{name}': {e}")
+        patch.status['validation'] = f"failed: {str(e)}"
 
-        # ❌ Patch the status field with failure reason
-        return {"validation": f"failed: {str(e)}"}
-    
-    
+
 @kopf.on.update('runtimepolicies.enact.eu', version='v1alpha1')
-def on_update(spec, name, namespace, **kwargs):
+def validate_on_update(spec, name, namespace, patch, logger, **kwargs):
     logger.info(f"[UPDATE] RuntimePolicy '{name}' updated in namespace '{namespace}'.")
-
     try:
         validate_runtime_spec(dict(spec), name, logger)
         logger.info(f"[✓] Updated spec passed validation for RuntimePolicy '{name}'.")
-
-        # ✅ Update status to reflect success
-        return {"validation": "success"}
-
+        patch.status['validation'] = "success"
     except ValueError as e:
         logger.error(f"[✗] Validation failed on update for '{name}': {e}")
+        patch.status['validation'] = f"failed: {str(e)}"
 
-        # ❌ Return failure reason in status
-        return {"validation": f"failed: {str(e)}"}
-
-
- 
 @kopf.on.delete('runtimepolicies.enact.eu', version='v1alpha1')
 def on_delete(name, namespace, **kwargs):
     message = f"[DELETE] RuntimePolicy '{name}' deleted from namespace '{namespace}'."

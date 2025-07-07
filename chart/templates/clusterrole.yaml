@@ -15,6 +15,9 @@ rules:
   - apiGroups: ["enact.eu"]
     resources: ["runtimepolicies/status"]
     verbs: ["patch", "update"]
-    
+  - apiGroups: ["apiextensions.k8s.io"]
+  resources: ["customresourcedefinitions"]
+  verbs: ["get", "list", "watch"]
+
 
 
