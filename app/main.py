@@ -5,6 +5,8 @@ import threading
 import sys
 from flask import Flask, jsonify, request
 from validator import validate_runtime_spec, validate_structure, SCHEMA
+import os
+import requests
  
 # === Global Logger Setup ===
 logger = logging.getLogger("runtime-policy-operator")

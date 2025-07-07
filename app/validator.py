@@ -2,6 +2,11 @@ import re
 
 SCHEMA = {
     'application': {'type': 'dict', "required": True, 'schema': {
+        'matchLabels': {
+            'required': True,
+            'type': 'dict',
+            'schema': {}  # Accept any key-value pairs, string to string
+        },
         'performance': {'required': True, 'type': 'dict', 'schema': {
             'cpu': {'required': True, 'type': 'dict', 'schema': {
                     'family': {'type': 'string', 'required': True},
@@ -85,59 +90,36 @@ def validate_runtime_spec(spec: dict, name: str, logger) -> None:
 
 
 def validate_structure(yaml_data, schema, recursive_limit, path=""):
-    """
-    Recursively validates that `yaml_data` matches the structure defined in `schema`.
-    Raises a ValueError if any check fails.
-
-    :param yaml_data: The data loaded from YAML (as a Python object).
-    :param schema: The expected schema (Python dict or type).
-    :param path: Keeps track of the current nested path for error messages.
-    :param recursive_limit: Current recursion level.
-    """
-
-    # inlcudes the path helps. identify where in the nested structure is the limit
     if recursive_limit > 10:
-        raise Exception(
-            f"Recursive call limit reached at '{path}' (limit: 10).")
+        raise Exception(f"Recursive call limit reached at '{path}' (limit: 10).")
 
     if isinstance(schema, dict):
-        if isinstance(yaml_data, dict):  # recursion
+        if isinstance(yaml_data, dict):
             for key, expected_value in schema.items():
-                # Create s a full nested path for each key
                 current_path = f"{path}.{key}" if path else key
-                # showing both the key and its expected schema.
-                print(
-                    f"[DEBUG] Now checking key: '{current_path}' with schema: {expected_value}")
+                print(f"[DEBUG] Now checking key: '{current_path}' with schema: {expected_value}")
 
-                # Check if a regex validation is required.
                 if 'regex' in expected_value:
                     print(f"[DEBUG] Checking regex for key '{current_path}'")
                     if key in yaml_data:
-                        # provides a detailed error if value != regex
                         if re.fullmatch(expected_value['regex'], yaml_data[key]) is None:
                             raise ValueError(
-                                # includes the key’s full path and value details
                                 f"[ERROR] Regex pattern [{expected_value['regex']}] not matching at '{current_path}' "
                                 f"(value: {yaml_data[key]})."
                             )
                     else:
-                        # enriched error for missing key (current path)
                         raise ValueError(
                             f"[ERROR] Missing key for regex check: '{current_path}' (expected type: string)."
                         )
 
-                # Check if key is required.
                 if expected_value.get('required', False) is True:
                     if key not in yaml_data:
-                        # error with an informative message that includes the key's name, full path, and expected type.
                         raise ValueError(
                             f"[ERROR] Missing required key '{key}' at '{current_path}'. "
                             f"Expected type: {expected_value.get('type')}."
                         )
 
-                # Proceed if the key exists in the YAML data.
                 if key in yaml_data:
-                    # For dict type, recursively validate.
                     if expected_value['type'] == 'dict':
                         if not isinstance(yaml_data[key], dict):
                             raise ValueError(
@@ -146,11 +128,9 @@ def validate_structure(yaml_data, schema, recursive_limit, path=""):
                             )
                         n = recursive_limit + 1
                         validate_structure(
-                            yaml_data[key], expected_value['schema'], n, current_path)
+                            yaml_data[key], expected_value.get('schema', {}), n, current_path)
                     else:
-
-                        print(
-                            f"[DEBUG] Key '{current_path}' passed non-dict validation.")
+                        print(f"[DEBUG] Key '{current_path}' passed non-dict validation.")
 
                 print(f"[DEBUG] Finished validating key '{current_path}'.")
         else:
@@ -159,4 +139,5 @@ def validate_structure(yaml_data, schema, recursive_limit, path=""):
             )
     else:
         raise ValueError(
-            f"[ERROR] Invalid schema at '{path}'. Expected a dict but got {type(schema).__name__}.")
+            f"[ERROR] Invalid schema at '{path}'. Expected a dict but got {type(schema).__name__}."
+        )
