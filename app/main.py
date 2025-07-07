@@ -126,37 +126,49 @@ def startup(**_):
     logger.info("✅ Flask API server thread started.")
  
 @kopf.on.create('runtimepolicies.enact.eu', version='v1alpha1')
-def validate_on_create(spec, name, namespace, **kwargs):
+def validate_on_create(spec, name, namespace, patch, logger, **kwargs):
     message = f"[INSERT] RuntimePolicy '{name}' created in namespace '{namespace}'."
     logger.info(message)
     validation_logs.append(message)
- 
+
     try:
         validate_runtime_spec(dict(spec), name, logger)
         success_message = f"[✓] Validation passed for RuntimePolicy '{name}'."
         logger.info(success_message)
         validation_logs.append(success_message)
+        
+        # ✅ Set status field
+        patch.status['validation'] = "success"
+
     except ValueError as e:
         error_message = f"[✗] Validation failed for '{name}': {e}"
         logger.error(error_message)
         validation_logs.append(error_message)
+        
+        # ❌ Still set status, even on failure
+        patch.status['validation'] = f"failed: {str(e)}"
         raise kopf.PermanentError(f"Validation failed: {e}")
  
 @kopf.on.update('runtimepolicies.enact.eu', version='v1alpha1')
-def on_update(spec, name, namespace, **kwargs):
+def on_update(spec, name, namespace, patch, logger, **kwargs):
     message = f"[UPDATE] RuntimePolicy '{name}' updated in namespace '{namespace}'."
     logger.info(message)
     validation_logs.append(message)
- 
+
     try:
         validate_runtime_spec(dict(spec), name, logger)
         success_message = f"[✓] Updated spec passed validation for RuntimePolicy '{name}'."
         logger.info(success_message)
         validation_logs.append(success_message)
+        
+        patch.status['validation'] = "success"
+
     except ValueError as e:
         error_message = f"[✗] Validation failed on update for '{name}': {e}"
         logger.error(error_message)
         validation_logs.append(error_message)
+        
+        patch.status['validation'] = f"failed: {str(e)}"
         raise kopf.PermanentError(f"Validation failed: {e}")
  
 @kopf.on.delete('runtimepolicies.enact.eu', version='v1alpha1')
