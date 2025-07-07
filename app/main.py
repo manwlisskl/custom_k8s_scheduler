@@ -25,7 +25,10 @@ app = Flask("Application Policy Validator")
 @app.route('/deployments/<namespace>/<deployment>/policies', methods=['GET'])
 def get_policies_for_deployment(namespace, deployment):
     try:
-        # === Get the Deployment labels from Kubernetes ===
+        # Check if user asked for summary
+        summary_mode = request.args.get("summary", "false").lower() == "true"
+
+        # === Get Deployment Labels ===
         k8s_host = f"https://{os.environ['KUBERNETES_SERVICE_HOST']}:{os.environ['KUBERNETES_SERVICE_PORT']}"
         token_path = "/var/run/secrets/kubernetes.io/serviceaccount/token"
         ca_path = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
@@ -38,7 +41,7 @@ def get_policies_for_deployment(namespace, deployment):
             "Accept": "application/json"
         }
 
-        # Get deployment info
+        # Get Deployment metadata
         deploy_url = f"{k8s_host}/apis/apps/v1/namespaces/{namespace}/deployments/{deployment}"
         resp = requests.get(deploy_url, headers=headers, verify=ca_path)
         if resp.status_code != 200:
@@ -46,8 +49,8 @@ def get_policies_for_deployment(namespace, deployment):
 
         deploy_labels = resp.json().get("metadata", {}).get("labels", {})
 
-        # === Get all RuntimePolicies ===
-        policy_url = f"{k8s_host}/apis/enact.eu/v1alpha1/runtimepolicies"
+        # === Get All RuntimePolicies ===
+        policy_url = f"{k8s_host}/apis/enact.eu/v1alpha1/namespaces/{namespace}/runtimepolicies"
         resp = requests.get(policy_url, headers=headers, verify=ca_path)
         if resp.status_code != 200:
             return jsonify({"error": f"Failed to fetch RuntimePolicies: {resp.text}"}), 500
@@ -57,9 +60,26 @@ def get_policies_for_deployment(namespace, deployment):
 
         for policy in all_policies:
             spec = policy.get("spec", {})
-            match_labels = spec.get("application", {}).get("matchLabels", {})
+            app = spec.get("application", {})
+            match_labels = app.get("matchLabels", {})
             if all(k in deploy_labels and deploy_labels[k] == v for k, v in match_labels.items()):
-                matched.append(policy)
+                if summary_mode:
+                    matched.append({
+                        "name": policy["metadata"]["name"],
+                        "namespace": policy["metadata"]["namespace"],
+                        "matchLabels": match_labels,
+                        "summary": {
+                            "cpu": app.get("performance", {}).get("cpu", {}),
+                            "gpu": app.get("performance", {}).get("hardware", {}).get("gpu", {}),
+                            "ram": app.get("performance", {}).get("ram", {}),
+                            "storage": app.get("data_storage", {}),
+                            "network": app.get("network", {}).get("capacity", {}),
+                            "security": app.get("security", {}),
+                            "privacy": app.get("privacy", {}),
+                        }
+                    })
+                else:
+                    matched.append(policy)
 
         if not matched:
             return jsonify({"message": f"No policies matched for deployment '{deployment}'."}), 200
@@ -68,6 +88,7 @@ def get_policies_for_deployment(namespace, deployment):
 
     except Exception as e:
         return jsonify({"error": f"Internal error: {str(e)}"}), 500
+
     
 @app.route('/healthz')
 def healthz():
