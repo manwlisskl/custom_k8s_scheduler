@@ -154,5 +154,10 @@ spec:
                               type: array
                               items:
                                 type: string
+            status:
+              type: object
+              properties:
+                validation:
+                  type: string
       subresources:
         status: {}

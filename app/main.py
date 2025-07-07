@@ -56,46 +56,54 @@ def get_policies_for_deployment(namespace, deployment):
             return jsonify({"error": f"Failed to fetch RuntimePolicies: {resp.text}"}), 500
 
         all_policies = resp.json().get("items", [])
+        # === Filter out invalid RuntimePolicies ===
         valid_policies = []
         for policy in all_policies:
             status = policy.get("status", {})
-            if status.get("validation") == "success":
+            validation_result = status.get("validation")
+            policy_name = policy["metadata"]["name"]
+
+            if validation_result == "success":
+                logger.info(f"[✓] Valid policy found: {policy_name}")
                 valid_policies.append(policy)
             else:
-                logger.warning(f"[✗] Skipping invalid policy '{policy['metadata']['name']}' due to failed validation: {status.get('validation')}")
-            matched = []
+                logger.warning(f"[✗] Skipping invalid policy '{policy_name}' due to failed validation: {validation_result}")
 
-            for policy in valid_policies:
-                spec = policy.get("spec", {})
-                app = spec.get("application", {})
-                match_labels = app.get("matchLabels", {})
-                if all(k in deploy_labels and deploy_labels[k] == v for k, v in match_labels.items()):
-                    if summary_mode:
-                        matched.append({
-                            "name": policy["metadata"]["name"],
-                            "namespace": policy["metadata"]["namespace"],
-                            "matchLabels": match_labels,
-                            "summary": {
-                                "cpu": app.get("performance", {}).get("cpu", {}),
-                                "gpu": app.get("performance", {}).get("hardware", {}).get("gpu", {}),
-                                "ram": app.get("performance", {}).get("ram", {}),
-                                "storage": app.get("data_storage", {}),
-                                "network": app.get("network", {}).get("capacity", {}),
-                                "security": app.get("security", {}),
-                                "privacy": app.get("privacy", {}),
-                            }
-                        })
-                    else:
-                        matched.append(policy)
+        # === Match valid policies against Deployment labels ===
+        matched = []
+        for policy in valid_policies:
+            spec = policy.get("spec", {})
+            app = spec.get("application", {})
+            match_labels = app.get("matchLabels", {})
+
+            if all(k in deploy_labels and deploy_labels[k] == v for k, v in match_labels.items()):
+                if summary_mode:
+                    matched.append({
+                        "name": policy["metadata"]["name"],
+                        "namespace": policy["metadata"]["namespace"],
+                        "matchLabels": match_labels,
+                        "summary": {
+                            "cpu": app.get("performance", {}).get("cpu", {}),
+                            "gpu": app.get("performance", {}).get("hardware", {}).get("gpu", {}),
+                            "ram": app.get("performance", {}).get("ram", {}),
+                            "storage": app.get("data_storage", {}),
+                            "network": app.get("network", {}).get("capacity", {}),
+                            "security": app.get("security", {}),
+                            "privacy": app.get("privacy", {}),
+                        }
+                    })
+                else:
+                    matched.append(policy)
 
 
-        if not matched:
-            return jsonify({"message": f"No policies matched for deployment '{deployment}'."}), 200
 
-        return jsonify({"matched_policies": matched}), 200
+                if not matched:
+                    return jsonify({"message": f"No policies matched for deployment '{deployment}'."}), 200
 
-    except Exception as e:
-        return jsonify({"error": f"Internal error: {str(e)}"}), 500
+                return jsonify({"matched_policies": matched}), 200
+
+            except Exception as e:
+                return jsonify({"error": f"Internal error: {str(e)}"}), 500
 
     
 @app.route('/healthz')
