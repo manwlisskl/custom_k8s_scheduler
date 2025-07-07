@@ -4,8 +4,14 @@ metadata:
   name: runtimepolicies.enact.eu
 spec:
   group: enact.eu
-  preserveUnknownFields: false
+  names:
+    plural: runtimepolicies
+    singular: runtimepolicy
+    kind: RuntimePolicy
+    shortNames:
+      - rtpol
   scope: Namespaced
+  preserveUnknownFields: false
   versions:
     - name: v1alpha1
       served: true
@@ -17,130 +23,135 @@ spec:
             spec:
               type: object
               properties:
-                performance:
+                application:
                   type: object
                   properties:
-                    cpu:
+                    matchLabels:
+                      type: object
+                      additionalProperties:
+                        type: string
+                    performance:
                       type: object
                       properties:
-                        family:
+                        cpu:
+                          type: object
+                          properties:
+                            family:
+                              type: string
+                            instructions:
+                              type: array
+                              items:
+                                type: string
+                            cores:
+                              type: object
+                              properties:
+                                min:
+                                  type: integer
+                                max:
+                                  type: integer
+                        hardware:
+                          type: object
+                          properties:
+                            gpu:
+                              type: object
+                              properties:
+                                model:
+                                  type: string
+                                memory:
+                                  type: string
+                                tensor_units:
+                                  type: integer
+                            fpga:
+                              type: object
+                              properties:
+                                gates:
+                                  type: integer
+                                interfaces:
+                                  type: array
+                                  items:
+                                    type: string
+                            nic:
+                              type: object
+                              properties:
+                                speed:
+                                  type: string
+                                supported_technologies:
+                                  type: array
+                                  items:
+                                    type: string
+                        ram:
+                          type: object
+                          properties:
+                            capacity:
+                              type: string
+                            timings:
+                              type: string
+                    data_storage:
+                      type: object
+                      properties:
+                        storage_medium_type:
                           type: string
-                        instructions:
+                        volume:
+                          type: string
+                        locations:
                           type: array
                           items:
                             type: string
-                        cores:
-                          type: object
-                          properties:
-                            min:
-                              type: integer
-                            max:
-                              type: integer
-                    hardware:
-                      type: object
-                      properties:
-                        gpu:
-                          type: object
-                          properties:
-                            model:
-                              type: string
-                            memory:
-                              type: string
-                            tensorUnits:
-                              type: integer
-                        fpga:
-                          type: object
-                          properties:
-                            gates:
-                              type: integer
-                            interfaces:
-                              type: array
-                              items:
-                                type: string
-                        nic:
-                          type: object
-                          properties:
-                            speed:
-                              type: string
-                            supportedTechnologies:
-                              type: array
-                              items:
-                                type: string
-                    ram:
+                    network:
                       type: object
                       properties:
                         capacity:
-                          type: string
-                        timings:
-                          type: string
-                dataStorage:
-                  type: object
-                  properties:
-                    storageMediumType:
-                      type: string
-                    volume:
-                      type: string
-                    locations:
-                      type: array
-                      items:
-                        type: string
-                network:
-                  type: object
-                  properties:
-                    capacity:
+                          type: object
+                          properties:
+                            bandwidth:
+                              type: string
+                            latency:
+                              type: string
+                            jitter:
+                              type: string
+                    security:
                       type: object
                       properties:
-                        bandwidth:
+                        encryption:
                           type: string
-                        latency:
-                          type: string
-                        jitter:
-                          type: string
-                security: 
-                  type: object
-                  properties:
-                    encryption:
-                      type: string
-                privacy:
-                  type: object
-                  properties:
-                    dataNature:
-                      type: array
-                      items:
-                        type: string
-                energy:
-                  type: object
-                  properties:
-                    consumption:
-                      type: string
-                    greenEnergyMix:
-                      type: number
-                technicalDetails:
-                  type: object
-                  properties:
-                    developmentEnvironment:
-                      type: array
-                      items:
-                        type: string
-                    os:
-                      type: array
-                      items:
-                        type: string
-                    executionEnv:
+                    privacy:
                       type: object
                       properties:
-                        runtime:
+                        data_nature:
                           type: array
                           items:
                             type: string
-                        libs:
+                        legal_frameworks:
                           type: array
                           items:
                             type: string
-  scope: Namespaced
-  names:
-    plural: runtimepolicies
-    singular: runtimepolicy
-    kind: RuntimePolicy
-    shortNames:
-      - rtpol
+                    energy:
+                      type: object
+                      properties:
+                        consumption:
+                          type: string
+                        green_energy_mix:
+                          type: number
+                    technical_details:
+                      type: object
+                      properties:
+                        development_environment:
+                          type: array
+                          items:
+                            type: string
+                        os:
+                          type: array
+                          items:
+                            type: string
+                        execution_env:
+                          type: object
+                          properties:
+                            runtime:
+                              type: array
+                              items:
+                                type: string
+                            libs:
+                              type: array
+                              items:
+                                type: string
+
