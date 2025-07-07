@@ -154,4 +154,3 @@ spec:
                               type: array
                               items:
                                 type: string
-
