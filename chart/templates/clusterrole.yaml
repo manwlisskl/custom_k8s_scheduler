@@ -9,4 +9,8 @@ rules:
   - apiGroups: ["enact.eu"]
     resources: ["runtimepolicies"]
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list"]
+
 
