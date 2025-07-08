@@ -79,6 +79,19 @@ SCHEMA = {
     }
 }
 
+regex_hints = {
+    r"\b\d+(\.\d+)?Gi\b": "Hint: Expected format like '4Gi' (e.g. memory)",
+    r"\b\d+(\.\d+)?Mhz\b": "Hint: Expected format like '3200Mhz' (e.g. RAM timings)",
+    r"\b\d+(\.\d+)?GbE\b": "Hint: Expected format like '1GbE' (e.g. NIC speed)",
+    r"\b\d+(\.\d+)?TB\b": "Hint: Expected format like '1.5TB' (e.g. volume)",
+    r"\b\d+(\.\d+)?Gbps/\d+(\.\d+)?Gbps\b": "Hint: Expected format like '1Gbps/10Gbps' (e.g. bandwidth)",
+    r"\b\d+(\.\d+)?ms\b": "Hint: Expected format like '5ms' (e.g. latency/jitter)",
+    r"\b\d+(\.\d+)?KW\b": "Hint: Expected format like '0.5KW' (e.g. energy consumption)"
+}
+
+def get_hint_for_pattern(pattern):
+    return regex_hints.get(pattern, "")
+
 def validate_runtime_spec(spec: dict, name: str, logger) -> None:
     try:
         application = spec.get("application", None)
@@ -98,7 +111,6 @@ def validate_runtime_spec(spec: dict, name: str, logger) -> None:
 
     except Exception as e:
         logger.error(f"Validation failed for '{name}': {e}")
-        import traceback
         logger.error(traceback.format_exc())
         raise
 
@@ -131,33 +143,17 @@ def validate_structure(yaml_data, schema, recursive_limit, path="", errors=None)
 
         value = yaml_data[key]
 
-        # Regex validation
+        # Regex validation for single string values
         if expected_value.get('type') == 'string' and 'regex' in expected_value:
             pattern = expected_value['regex']
             if isinstance(value, str) and re.fullmatch(pattern, value) is None:
-                # Add hint
-                hint = ""
-                if "Gbps/" in pattern:
-                    hint = "Expected format like '1Gbps/1Gbps'"
-                elif "Gi" in pattern:
-                    hint = "Expected format like '4Gi' (e.g. memory)"
-                elif "TB" in pattern:
-                    hint = "Expected format like '1.5TB'"
-                elif "Mhz" in pattern:
-                    hint = "Expected format like '3200Mhz'"
-                elif "ms" in pattern:
-                    hint = "Expected format like '5ms'"
-                elif "GbE" in pattern:
-                    hint = "Expected format like '1GbE' (network speed)"
-                elif "KW" in pattern:
-                    hint = "Expected format like '0.5KW' (energy consumption)"
-
+                hint = get_hint_for_pattern(pattern)
                 errors.append(
                     f"[ERROR] Regex pattern [{pattern}] not matching at '{current_path}' (value: {value})." +
-                    (f" Hint: {hint}" if hint else "")
+                    (f" {hint}" if hint else "")
                 )
 
-        # Recurse for dict
+        # Recurse for dicts
         if expected_value.get('type') == 'dict':
             validate_structure(
                 value,
@@ -167,7 +163,7 @@ def validate_structure(yaml_data, schema, recursive_limit, path="", errors=None)
                 errors
             )
 
-        # Recurse for list
+        # Recurse for lists
         elif expected_value.get('type') == 'list':
             item_schema = expected_value.get('schema')
             if item_schema:
@@ -176,11 +172,19 @@ def validate_structure(yaml_data, schema, recursive_limit, path="", errors=None)
                     if item_schema.get('type') == 'string' and 'regex' in item_schema:
                         pattern = item_schema['regex']
                         if isinstance(item, str) and re.fullmatch(pattern, item) is None:
+                            hint = get_hint_for_pattern(pattern)
                             errors.append(
-                                f"[ERROR] Regex pattern [{pattern}] not matching at '{item_path}' (value: {item})."
+                                f"[ERROR] Regex pattern [{pattern}] not matching at '{item_path}' (value: {item})." +
+                                (f" {hint}" if hint else "")
                             )
                     elif item_schema.get('type') == 'dict':
-                        validate_structure(item, item_schema.get('schema', {}), recursive_limit + 1, item_path, errors)
+                        validate_structure(
+                            item,
+                            item_schema.get('schema', {}),
+                            recursive_limit + 1,
+                            item_path,
+                            errors
+                        )
 
         print(f"[DEBUG] Finished validating key '{current_path}'.")
 
