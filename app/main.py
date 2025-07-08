@@ -15,6 +15,8 @@ handler = logging.StreamHandler(sys.stdout)  # Send logs to stdout (for kubectl 
 formatter = logging.Formatter('%(asctime)s - %(levelname)s - %(message)s')
 handler.setFormatter(formatter)
 logger.addHandler(handler)
+
+validation_summary = {}  # Tracks per-policy validation result
  
 # === Global Log Storage for Flask API ===
 validation_logs = []
@@ -159,8 +161,8 @@ def validate_on_create(spec, name, namespace, patch, **kwargs):
         logger.info(success_message)
         logger.info(summary_message)
 
-        
         validation_logs.append(summary_message)
+        validation_summary[name] = "success"
 
     except ValueError as e:
         error_message = f"Validation failed for '{name}': {e}"
@@ -169,9 +171,19 @@ def validate_on_create(spec, name, namespace, patch, **kwargs):
         patch.status['validation'] = f"failed: {str(e)}"
 
         logger.warning(skip_message)
-        validation_logs.append(skip_message)
+        if skip_message not in validation_logs:
+            validation_logs.append(skip_message)
 
+        validation_summary[name] = "failure"
         raise kopf.PermanentError(f"Validation failed: {e}")
+    
+    finally:
+        logger.info("=== RuntimePolicy Validation Summary ===")
+        for policy_name, result in validation_summary.items():
+            logger.info(f"- {policy_name}: {result}")
+        logger.info("========================================")
+
+
 
 @kopf.on.update('runtimepolicies.enact.eu', version='v1alpha1')
 def on_update(spec, name, namespace, patch, **kwargs):
@@ -190,15 +202,23 @@ def on_update(spec, name, namespace, patch, **kwargs):
         logger.info(success_message)
         logger.info(summary_message)
 
-
         validation_logs.append(summary_message)
+        validation_summary[name] = "success"
 
     except ValueError as e:
         skip_message = f"Skipping invalid policy '{name}' due to failed validation:\n{e}"
         logger.warning(skip_message)
         if skip_message not in validation_logs:
             validation_logs.append(skip_message)
+
         patch.status['validation'] = "failure"
+        validation_summary[name] = "failure"
+
+    finally:
+        logger.info("=== RuntimePolicy Validation Summary ===")
+        for policy_name, result in validation_summary.items():
+            logger.info(f"- {policy_name}: {result}")
+        logger.info("========================================")
  
 @kopf.on.delete('runtimepolicies.enact.eu', version='v1alpha1')
 def on_delete(name, namespace, **kwargs):
