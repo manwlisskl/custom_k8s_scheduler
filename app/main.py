@@ -176,7 +176,6 @@ def validate_on_create(spec, name, namespace, patch, **kwargs):
         patch.status['validation'] = f"failed: {str(e)}"
 
         logger.warning(skip_message)
-
         if skip_message not in validation_logs:
             validation_logs.append(skip_message)
 
@@ -189,7 +188,6 @@ def validate_on_create(spec, name, namespace, patch, **kwargs):
         for policy_name, result in validation_summary.items():
             logger.info(f"- {policy_name}: {result}")
         logger.info("========================================")
-
 
 
 @kopf.on.update('runtimepolicies.enact.eu', version='v1alpha1')
@@ -220,7 +218,6 @@ def on_update(spec, name, namespace, patch, **kwargs):
     except ValueError as e:
         skip_message = f"Skipping invalid policy '{name}' due to failed validation:\n{e}"
         logger.warning(skip_message)
-
         if skip_message not in validation_logs:
             validation_logs.append(skip_message)
 
