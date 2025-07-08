@@ -260,12 +260,16 @@ def validate_on_create(spec, name, namespace, patch, **kwargs):
         validation_log_map[name].append(summary_msg)
 
     except ValueError as e:
-        fail_msg = f"Skipping invalid policy '{name}' due to failed validation: {e}"
-        patch.status['validation'] = f"failed: {e}"
         validation_summary[name] = "failure"
+        validation_log_map[name] = validation_log_map.get(name, [])
+        
+        log_header = f"Validation failed for '{name}':"
+        skip_message = f"Skipping invalid policy '{name}' due to failed validation:\n{log_header}\n{e}"
 
-        logger.warning(fail_msg)
-        validation_log_map[name].append(fail_msg)
+        logger.warning(skip_message)
+        validation_log_map[name].append(skip_message)
+
+        patch.status['validation'] = f"failed: {str(e)}"
         raise kopf.PermanentError(f"Validation failed: {e}")
 
     finally:
@@ -293,12 +297,18 @@ def on_update(spec, name, namespace, patch, **kwargs):
         validation_log_map[name].append(summary_msg)
 
     except ValueError as e:
-        fail_msg = f"Skipping invalid policy '{name}' due to failed validation:\n{e}"
-        patch.status['validation'] = "failure"
         validation_summary[name] = "failure"
+        validation_log_map[name] = validation_log_map.get(name, [])
+        
+        log_header = f"Validation failed for '{name}':"
+        skip_message = f"Skipping invalid policy '{name}' due to failed validation:\n{log_header}\n{e}"
 
-        logger.warning(fail_msg)
-        validation_log_map[name].append(fail_msg)
+        logger.warning(skip_message)
+        validation_log_map[name].append(skip_message)
+
+        patch.status['validation'] = f"failed: {str(e)}"
+        raise kopf.PermanentError(f"Validation failed: {e}")
+
 
     finally:
         print_final_validation_summary()
