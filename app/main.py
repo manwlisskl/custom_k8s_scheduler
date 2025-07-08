@@ -189,3 +189,8 @@ def on_delete(name, namespace, **kwargs):
     logger.info(f"[DELETE] RuntimePolicy '{name}' deleted from namespace '{namespace}'.")
     with log_lock:
         validation_log_map.setdefault(name, []).append("[DELETE] policy deleted.")
+
+
+if __name__ == "__main__":
+    kopf.run(standalone=True, clusterwide=True)
+
