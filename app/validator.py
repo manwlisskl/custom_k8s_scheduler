@@ -1,5 +1,6 @@
 import re
 import traceback
+from typing import Any
 
 SCHEMA = {
     'application': {'type': 'dict', "required": True, 'schema': {
@@ -108,17 +109,19 @@ def validate_runtime_spec(spec: dict, name: str, logger) -> None:
         errors = validate_structure(application, SCHEMA['application']['schema'], recursive_limit=0)
 
         if errors:
-            full_error_msg = "\n".join(errors)
+            deduped = list(set(errors))  # Remove duplicates
+            full_error_msg = "\n".join(deduped)
             raise ValueError(full_error_msg)
 
         logger.info(f"Full validation complete for '{name}'")
 
     except Exception as e:
         logger.error(f"Validation failed for '{name}': {e}")
-        logger.error(traceback.format_exc())
+        logger.debug(traceback.format_exc())
         raise
 
-def validate_structure(yaml_data, schema, recursive_limit, path="", errors=None):
+
+def validate_structure(yaml_data: Any, schema: dict, recursive_limit: int, path: str = "", errors: list = None) -> list:
     if errors is None:
         errors = []
 
@@ -146,19 +149,49 @@ def validate_structure(yaml_data, schema, recursive_limit, path="", errors=None)
             continue  # Skip optional keys not present
 
         value = yaml_data[key]
+        expected_type = expected_value.get('type')
 
-        # Regex validation for single string values
-        if expected_value.get('type') == 'string' and 'regex' in expected_value:
+        # Type validation
+        type_map = {
+            "string": str,
+            "int": int,
+            "number": (int, float),
+            "dict": dict,
+            "list": list,
+        }
+        expected_py_type = type_map.get(expected_type)
+        if expected_py_type and not isinstance(value, expected_py_type):
+            errors.append(
+                f"[ERROR] Type mismatch at '{current_path}': expected {expected_type}, got {type(value).__name__}"
+            )
+            continue
+
+        # Regex validation
+        if expected_type == 'string' and 'regex' in expected_value:
             pattern = expected_value['regex']
-            if isinstance(value, str) and re.fullmatch(pattern, value) is None:
-                hint = get_hint_for_pattern(pattern)
+            if not re.fullmatch(pattern, value):
+                hint = ""
+                if "Gbps/" in pattern:
+                    hint = "Expected format like '1Gbps/1Gbps'"
+                elif "Gi" in pattern:
+                    hint = "Expected format like '4Gi' (e.g. memory)"
+                elif "TB" in pattern:
+                    hint = "Expected format like '1.5TB'"
+                elif "Mhz" in pattern:
+                    hint = "Expected format like '3200Mhz'"
+                elif "ms" in pattern:
+                    hint = "Expected format like '5ms'"
+                elif "GbE" in pattern:
+                    hint = "Expected format like '1GbE' (network speed)"
+                elif "KW" in pattern:
+                    hint = "Expected format like '0.5KW' (energy consumption)"
                 errors.append(
-                    f"[ERROR] Regex pattern [{pattern}] not matching at '{current_path}' (value: {value})." +
-                    (f" {hint}" if hint else "")
+                    f"[ERROR] Regex pattern [{pattern}] not matching at '{current_path}' (value: {value})."
+                    + (f" Hint: {hint}" if hint else "")
                 )
 
-        # Recurse for dicts
-        if expected_value.get('type') == 'dict':
+        # Recurse for dict
+        if expected_type == 'dict':
             validate_structure(
                 value,
                 expected_value.get('schema', {}),
@@ -167,28 +200,28 @@ def validate_structure(yaml_data, schema, recursive_limit, path="", errors=None)
                 errors
             )
 
-        # Recurse for lists
-        elif expected_value.get('type') == 'list':
+        # Recurse for list
+        elif expected_type == 'list':
             item_schema = expected_value.get('schema')
             if item_schema:
                 for i, item in enumerate(value):
                     item_path = f"{current_path}[{i}]"
-                    if item_schema.get('type') == 'string' and 'regex' in item_schema:
-                        pattern = item_schema['regex']
-                        if isinstance(item, str) and re.fullmatch(pattern, item) is None:
-                            hint = get_hint_for_pattern(pattern)
+                    item_type = item_schema.get('type')
+                    if item_type:
+                        expected_item_type = type_map.get(item_type)
+                        if expected_item_type and not isinstance(item, expected_item_type):
                             errors.append(
-                                f"[ERROR] Regex pattern [{pattern}] not matching at '{item_path}' (value: {item})." +
-                                (f" {hint}" if hint else "")
+                                f"[ERROR] Type mismatch at '{item_path}': expected {item_type}, got {type(item).__name__}"
                             )
-                    elif item_schema.get('type') == 'dict':
-                        validate_structure(
-                            item,
-                            item_schema.get('schema', {}),
-                            recursive_limit + 1,
-                            item_path,
-                            errors
-                        )
+                            continue
+                        if item_type == 'string' and 'regex' in item_schema:
+                            pattern = item_schema['regex']
+                            if not re.fullmatch(pattern, item):
+                                errors.append(
+                                    f"[ERROR] Regex pattern [{pattern}] not matching at '{item_path}' (value: {item})"
+                                )
+                        elif item_type == 'dict':
+                            validate_structure(item, item_schema.get('schema', {}), recursive_limit + 1, item_path, errors)
 
         print(f"[DEBUG] Finished validating key '{current_path}'.")
 
