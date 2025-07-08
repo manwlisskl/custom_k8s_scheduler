@@ -147,10 +147,12 @@ def validate_on_create(spec, name, namespace, patch, logger, **kwargs):
     validation_logs.append(message)
 
     try:
+        logger.info(f"[TRACE] Starting validation for '{name}'")
         validate_runtime_spec(dict(spec), name, logger)
+        logger.info(f"[TRACE] Finished validation logic for '{name}'")
 
-        success_message = f"Validation passed for RuntimePolicy '{name}'."
-        summary_message = f"Valid policy found: {name}"
+        success_message = f"[✓] Validation passed for RuntimePolicy '{name}'."
+        summary_message = f"[✓] Valid policy found: {name}"
 
         patch.status['validation'] = "success"
 
@@ -161,8 +163,8 @@ def validate_on_create(spec, name, namespace, patch, logger, **kwargs):
         validation_logs.append(summary_message)
 
     except ValueError as e:
-        error_message = f"Validation failed for '{name}': {e}"
-        skip_message = f"Skipping invalid policy '{name}' due to failed validation: {e}"
+        error_message = f"[✗] Validation failed for '{name}': {e}"
+        skip_message = f"[✗] Skipping invalid policy '{name}' due to failed validation: {e}"
 
         patch.status['validation'] = f"failed: {str(e)}"
 

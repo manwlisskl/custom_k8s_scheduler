@@ -92,11 +92,11 @@ def validate_runtime_spec(spec: dict, name: str, logger) -> None:
 
         validate_structure(application, SCHEMA['application']['schema'], recursive_limit=0)
 
-        logger.info(f"[✓] Full validation complete for '{name}' ✅")
+        logger.info(f"Full validation complete for '{name}' ")
 
     except Exception as e:
         logger.error(f"Validation failed for '{name}': {e}")
-        logger.error(traceback.format_exc())  # <-- ✅ Add this line
+        logger.error(traceback.format_exc())  
         raise
 
 
