@@ -1,5 +1,6 @@
 import re
 import traceback
+
 SCHEMA = {
     'application': {'type': 'dict', "required": True, 'schema': {
         'matchLabels': {
@@ -101,6 +102,8 @@ def validate_runtime_spec(spec: dict, name: str, logger) -> None:
 
 
 
+import re
+
 def validate_structure(yaml_data, schema, recursive_limit, path=""):
     if recursive_limit > 10:
         raise Exception(f"Recursive call limit reached at '{path}' (limit: 10).")
@@ -111,19 +114,40 @@ def validate_structure(yaml_data, schema, recursive_limit, path=""):
                 current_path = f"{path}.{key}" if path else key
                 print(f"[DEBUG] Now checking key: '{current_path}' with schema: {expected_value}")
 
+                # === Regex Check ===
                 if 'regex' in expected_value:
                     print(f"[DEBUG] Checking regex for key '{current_path}'")
                     if key in yaml_data:
-                        if re.fullmatch(expected_value['regex'], yaml_data[key]) is None:
+                        value = yaml_data[key]
+                        pattern = expected_value['regex']
+                        if re.fullmatch(pattern, value) is None:
+                            # Add human-friendly hint
+                            hint = ""
+                            if "Gbps/" in pattern:
+                                hint = "Expected format like '1Gbps/1Gbps'"
+                            elif "GbE" in pattern:
+                                hint = "Expected format like '10GbE'"
+                            elif "Gi" in pattern:
+                                hint = "Expected format like '4Gi' (e.g. memory)"
+                            elif "TB" in pattern:
+                                hint = "Expected format like '1.5TB'"
+                            elif "KW" in pattern:
+                                hint = "Expected format like '0.5KW' (kilowatt consumption)"
+                            elif "Mhz" in pattern.lower():
+                                hint = "Expected format like '3200Mhz'"
+                            elif "ms" in pattern.lower():
+                                hint = "Expected format like '5ms'"
+
                             raise ValueError(
-                                f"[ERROR] Regex pattern [{expected_value['regex']}] not matching at '{current_path}' "
-                                f"(value: {yaml_data[key]})."
+                                f"[ERROR] Regex pattern [{pattern}] not matching at '{current_path}' (value: {value})."
+                                + (f" Hint: {hint}" if hint else "")
                             )
                     else:
                         raise ValueError(
                             f"[ERROR] Missing key for regex check: '{current_path}' (expected type: string)."
                         )
 
+                # === Required Field Check ===
                 if expected_value.get('required', False) is True:
                     if key not in yaml_data:
                         raise ValueError(
@@ -131,6 +155,7 @@ def validate_structure(yaml_data, schema, recursive_limit, path=""):
                             f"Expected type: {expected_value.get('type')}."
                         )
 
+                # === Nested Structure ===
                 if key in yaml_data:
                     if expected_value['type'] == 'dict':
                         if not isinstance(yaml_data[key], dict):
@@ -138,9 +163,30 @@ def validate_structure(yaml_data, schema, recursive_limit, path=""):
                                 f"[ERROR] Type mismatch at '{current_path}': expected dict, got {type(yaml_data[key]).__name__} "
                                 f"(value: {yaml_data[key]})."
                             )
-                        n = recursive_limit + 1
                         validate_structure(
-                            yaml_data[key], expected_value.get('schema', {}), n, current_path)
+                            yaml_data[key],
+                            expected_value.get('schema', {}),
+                            recursive_limit + 1,
+                            current_path
+                        )
+                    elif expected_value['type'] == 'list':
+                        if not isinstance(yaml_data[key], list):
+                            raise ValueError(
+                                f"[ERROR] Type mismatch at '{current_path}': expected list, got {type(yaml_data[key]).__name__} "
+                                f"(value: {yaml_data[key]})."
+                            )
+                        item_schema = expected_value.get('schema', {})
+                        for i, item in enumerate(yaml_data[key]):
+                            item_path = f"{current_path}[{i}]"
+                            if item_schema.get('type') == 'string' and not isinstance(item, str):
+                                raise ValueError(
+                                    f"[ERROR] Type mismatch at '{item_path}': expected string, got {type(item).__name__}."
+                                )
+                            elif item_schema.get('type') == 'int' and not isinstance(item, int):
+                                raise ValueError(
+                                    f"[ERROR] Type mismatch at '{item_path}': expected int, got {type(item).__name__}."
+                                )
+                            # Add other types here if needed
                     else:
                         print(f"[DEBUG] Key '{current_path}' passed non-dict validation.")
 
@@ -153,3 +199,4 @@ def validate_structure(yaml_data, schema, recursive_limit, path=""):
         raise ValueError(
             f"[ERROR] Invalid schema at '{path}'. Expected a dict but got {type(schema).__name__}."
         )
+

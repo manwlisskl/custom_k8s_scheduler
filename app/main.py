@@ -127,14 +127,13 @@ def get_validation_logs():
     return jsonify(validation_logs)
  
 def run_flask_app():
-    logger.info("Starting Flask API server on port 8080...")
     app.run(host='0.0.0.0', port=8080, debug=False, use_reloader=False)
  
 # === Kopf Handlers ===
  
 @kopf.on.startup()
 def startup(**_):
-    logger.info("ENACT Runtime Policy Operator is starting...")
+    logger.info("ENACT Runtime Policy Operator is starting")
     flask_thread = threading.Thread(target=run_flask_app)
     flask_thread.daemon = True
     flask_thread.start()
@@ -152,8 +151,8 @@ def validate_on_create(spec, name, namespace, patch, **kwargs):
         validate_runtime_spec(dict(spec), name, logger)
         logger.info(f"[TRACE] Finished validation logic for '{name}'")
 
-        success_message = f"[✓] Validation passed for RuntimePolicy '{name}'."
-        summary_message = f"[✓] Valid policy found: {name}"
+        success_message = f"Validation passed for RuntimePolicy '{name}'."
+        summary_message = f"Valid policy found: {name}"
 
         patch.status['validation'] = "success"
 
@@ -164,8 +163,8 @@ def validate_on_create(spec, name, namespace, patch, **kwargs):
         validation_logs.append(summary_message)
 
     except ValueError as e:
-        error_message = f"[✗] Validation failed for '{name}': {e}"
-        skip_message = f"[✗] Skipping invalid policy '{name}' due to failed validation: {e}"
+        error_message = f"Validation failed for '{name}': {e}"
+        skip_message = f"Skipping invalid policy '{name}' due to failed validation: {e}"
 
         patch.status['validation'] = f"failed: {str(e)}"
 
