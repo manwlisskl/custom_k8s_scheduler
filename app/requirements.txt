@@ -3,4 +3,12 @@ kopf
 pyyaml
 kubernetes
 flask
+re
+traceback
+typing
+logging
+threading
+sys
+os 
+requests
 
