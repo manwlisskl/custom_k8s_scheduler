@@ -98,26 +98,20 @@ def get_hint_for_pattern(pattern: str) -> str:
     return ""
 
 def validate_runtime_spec(spec: dict, name: str, logger) -> None:
-    try:
-        application = spec.get("application", None)
-        if not application:
-            raise ValueError("Missing 'application' field in spec.")
+    application = spec.get("application", None)
+    if not application:
+        raise ValueError("Missing 'application' field in spec.")
 
-        logger.debug(f"[DEBUG] SCHEMA keys: {list(SCHEMA['application']['schema'].keys())}")
-        logger.debug(f"[DEBUG] Application keys to validate: {list(application.keys())}")
+    logger.debug(f"[DEBUG] SCHEMA keys: {list(SCHEMA['application']['schema'].keys())}")
+    logger.debug(f"[DEBUG] Application keys to validate: {list(application.keys())}")
 
-        errors = validate_structure(application, SCHEMA['application']['schema'], recursive_limit=0)
+    errors = validate_structure(application, SCHEMA['application']['schema'], recursive_limit=0)
 
-        if errors:
-            deduped = list(set(errors))  # Remove duplicates
-            full_error_msg = "\n".join(deduped)
-            raise ValueError(full_error_msg)
+    if errors:
+        full_error_msg = "\n".join(sorted(set(errors)))  # Remove duplicates + clean
+        raise ValueError(f"Validation failed for '{name}':\n{full_error_msg}")
 
-        logger.info(f"Full validation complete for '{name}'")
-
-    except Exception as e:
-        logger.debug(traceback.format_exc())
-        raise  # Let the caller (controller or API) log the final result
+    logger.info(f"Full validation complete for '{name}'")
 
 
 def validate_structure(yaml_data: Any, schema: dict, recursive_limit: int, path: str = "", errors: list = None) -> list:

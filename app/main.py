@@ -197,18 +197,10 @@ def on_update(spec, name, namespace, patch, **kwargs):
         validation_logs.append(summary_message)
 
     except ValueError as e:
-        error_message = f"Validation failed on update for '{name}': {e}"
-        skip_message = f"Skipping invalid policy '{name}' due to failed validation: {e}"
-
-        patch.status['validation'] = f"failed: {str(e)}"
-
-        logger.error(error_message)
+        skip_message = f"Skipping invalid policy '{name}' due to failed validation:\n{e}"
         logger.warning(skip_message)
-
-        validation_logs.append(error_message)
         validation_logs.append(skip_message)
-
-        raise kopf.PermanentError(f"Validation failed: {e}")
+        patch.status['validation'] = "failure"
  
 @kopf.on.delete('runtimepolicies.enact.eu', version='v1alpha1')
 def on_delete(name, namespace, **kwargs):
