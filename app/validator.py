@@ -111,7 +111,7 @@ def validate_runtime_spec(spec: dict, name: str, logger) -> None:
         full_error_msg = "\n".join(sorted(set(errors)))  # Remove duplicates + clean
         raise ValueError(f"Validation failed for '{name}':\n{full_error_msg}")
 
-    logger.info(f"Full validation complete for '{name}'")
+    return
 
 
 def validate_structure(yaml_data: Any, schema: dict, recursive_limit: int, path: str = "", errors: list = None) -> list:

@@ -159,7 +159,7 @@ def validate_on_create(spec, name, namespace, patch, **kwargs):
         logger.info(success_message)
         logger.info(summary_message)
 
-        validation_logs.append(success_message)
+        
         validation_logs.append(summary_message)
 
     except ValueError as e:
@@ -168,10 +168,7 @@ def validate_on_create(spec, name, namespace, patch, **kwargs):
 
         patch.status['validation'] = f"failed: {str(e)}"
 
-        logger.error(error_message)
         logger.warning(skip_message)
-
-        validation_logs.append(error_message)
         validation_logs.append(skip_message)
 
         raise kopf.PermanentError(f"Validation failed: {e}")
@@ -193,13 +190,14 @@ def on_update(spec, name, namespace, patch, **kwargs):
         logger.info(success_message)
         logger.info(summary_message)
 
-        validation_logs.append(success_message)
+
         validation_logs.append(summary_message)
 
     except ValueError as e:
         skip_message = f"Skipping invalid policy '{name}' due to failed validation:\n{e}"
         logger.warning(skip_message)
-        validation_logs.append(skip_message)
+        if skip_message not in validation_logs:
+            validation_logs.append(skip_message)
         patch.status['validation'] = "failure"
  
 @kopf.on.delete('runtimepolicies.enact.eu', version='v1alpha1')
