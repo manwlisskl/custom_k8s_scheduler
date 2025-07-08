@@ -149,13 +149,13 @@ def validate_structure(yaml_data, schema, recursive_limit, path="", errors=None)
 
         # Regex validation for single string values
         if expected_value.get('type') == 'string' and 'regex' in expected_value:
-        pattern = expected_value['regex']
-        if isinstance(value, str) and re.fullmatch(pattern, value) is None:
-            hint = get_hint_for_pattern(pattern)
-            errors.append(
-                f"[ERROR] Regex pattern [{pattern}] not matching at '{current_path}' (value: {value})." +
-                (f" {hint}" if hint else "")
-            )
+            pattern = expected_value['regex']
+            if isinstance(value, str) and re.fullmatch(pattern, value) is None:
+                hint = get_hint_for_pattern(pattern)
+                errors.append(
+                    f"[ERROR] Regex pattern [{pattern}] not matching at '{current_path}' (value: {value})." +
+                    (f" {hint}" if hint else "")
+                )
 
         # Recurse for dicts
         if expected_value.get('type') == 'dict':
