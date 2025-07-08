@@ -146,12 +146,17 @@ def startup(**_):
 def log_policy_result(name, messages, status, patch):
     with log_lock:
         validation_summary[name] = status
-        validation_log_map[name].extend(messages)
+        # Avoid appending duplicate messages
+        existing = set(validation_log_map.get(name, []))
+        for msg in messages:
+            if msg not in existing:
+                validation_log_map[name].append(msg)
         patch.status['validation'] = status
         logger.info(f"=== Validation Report for '{name}' ({status}) ===")
         for line in messages:
             logger.info(f"  {line}")
         logger.info("==============================================")
+
 
 
 @kopf.on.create('runtimepolicies.enact.eu', version='v1alpha1')
