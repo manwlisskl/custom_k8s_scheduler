@@ -180,8 +180,11 @@ def validate_on_create(spec, name, namespace, status, patch, **kwargs):
         messages.append(f"Validation passed for RuntimePolicy '{name}'.")
         log_policy_result(name, messages, "success", patch)
     except ValueError as e:
-        messages.append(f"Skipping invalid policy '{name}': {e}")
-        log_policy_result(name, messages, f"failed: {e}", patch)
+        error_lines = str(e).splitlines()
+        messages.append(f"Skipping invalid policy '{name}' due to validation errors:")
+        messages.extend(error_lines)
+        log_policy_result(name, messages, f"failed: {error_lines[0]}", patch)
+
 
 
 
@@ -201,8 +204,11 @@ def validate_on_update(spec, name, namespace, status, patch, **kwargs):
         messages.append(f"Updated spec passed validation for RuntimePolicy '{name}'.")
         log_policy_result(name, messages, "success", patch)
     except ValueError as e:
-        messages.append(f"Skipping invalid policy '{name}': {e}")
-        log_policy_result(name, messages, "failure", patch)
+        error_lines = str(e).splitlines()
+        messages.append(f"Skipping invalid updated policy '{name}' due to validation errors:")
+        messages.extend(error_lines)
+        log_policy_result(name, messages, f"failed: {error_lines[0]}", patch)
+
 
 
 @kopf.on.delete('runtimepolicies.enact.eu', version='v1alpha1')
