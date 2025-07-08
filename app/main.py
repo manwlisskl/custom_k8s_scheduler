@@ -56,18 +56,16 @@ def get_policies_for_deployment(namespace, deployment):
             return jsonify({"error": f"Failed to fetch RuntimePolicies: {resp.text}"}), 500
 
         all_policies = resp.json().get("items", [])
+
         # === Filter out invalid RuntimePolicies ===
         valid_policies = []
         for policy in all_policies:
             status = policy.get("status", {})
             validation_result = status.get("validation")
-            policy_name = policy["metadata"]["name"]
 
             if validation_result == "success":
-                logger.info(f"[✓] Valid policy found: {policy_name}")
                 valid_policies.append(policy)
-            else:
-                logger.warning(f"[✗] Skipping invalid policy '{policy_name}' due to failed validation: {validation_result}")
+            # Do not log again — validation messages are logged in Kopf handlers
 
         # === Match valid policies against Deployment labels ===
         matched = []
@@ -96,21 +94,16 @@ def get_policies_for_deployment(namespace, deployment):
                     else:
                         matched.append(policy)
             except Exception as e:
-                logger.error(f"[✗] Error while matching policy '{policy.get('metadata', {}).get('name')}': {e}")
+                logger.error(f"Error while matching policy '{policy.get('metadata', {}).get('name')}': {e}")
 
-        # Return result outside the loop and try
         if not matched:
             return jsonify({"message": f"No policies matched for deployment '{deployment}'."}), 200
 
         return jsonify({"matched_policies": matched}), 200
 
     except Exception as e:
-        logger.error(f"[✗] Internal error in policy matcher: {e}")
-        return jsonify({"error": "Internal server error"}), 500
-
-       
-       
-        
+        logger.error(f"Internal error in policy matcher: {e}")
+        return jsonify({"error": "Internal server error"}), 500      
    
 @app.route('/healthz')
 def healthz():
@@ -141,11 +134,11 @@ def run_flask_app():
  
 @kopf.on.startup()
 def startup(**_):
-    logger.info("🚀 ENACT Runtime Policy Operator is starting...")
+    logger.info("ENACT Runtime Policy Operator is starting...")
     flask_thread = threading.Thread(target=run_flask_app)
     flask_thread.daemon = True
     flask_thread.start()
-    logger.info("✅ Flask API server thread started.")
+    logger.info("Flask API server thread started.")
  
 @kopf.on.create('runtimepolicies.enact.eu', version='v1alpha1')
 def validate_on_create(spec, name, namespace, patch, logger, **kwargs):
@@ -155,25 +148,33 @@ def validate_on_create(spec, name, namespace, patch, logger, **kwargs):
 
     try:
         validate_runtime_spec(dict(spec), name, logger)
-        success_message = f"[✓] Validation passed for RuntimePolicy '{name}'."
-        logger.info(success_message)
-        validation_logs.append(success_message)
 
-        # ✅ Update status
+        success_message = f"Validation passed for RuntimePolicy '{name}'."
+        summary_message = f"Valid policy found: {name}"
+
         patch.status['validation'] = "success"
-        logger.info(f"📌 Patch status update requested: {patch.status}")
 
+        logger.info(success_message)
+        logger.info(summary_message)
+
+        validation_logs.append(success_message)
+        validation_logs.append(summary_message)
 
     except ValueError as e:
-        error_message = f"[✗] Validation failed for '{name}': {e}"
-        logger.error(error_message)
-        validation_logs.append(error_message)
+        error_message = f"Validation failed for '{name}': {e}"
+        skip_message = f"Skipping invalid policy '{name}' due to failed validation: {e}"
 
-        # ❌ Still patch status even on error
         patch.status['validation'] = f"failed: {str(e)}"
-        logger.info(f"📌 Patch status update requested: {patch.status}")
+
+        logger.error(error_message)
+        logger.warning(skip_message)
+
+        validation_logs.append(error_message)
+        validation_logs.append(skip_message)
+
         raise kopf.PermanentError(f"Validation failed: {e}")
-    
+
+
 @kopf.on.update('runtimepolicies.enact.eu', version='v1alpha1')
 def on_update(spec, name, namespace, patch, logger, **kwargs):
     message = f"[UPDATE] RuntimePolicy '{name}' updated in namespace '{namespace}'."
@@ -182,19 +183,32 @@ def on_update(spec, name, namespace, patch, logger, **kwargs):
 
     try:
         validate_runtime_spec(dict(spec), name, logger)
-        success_message = f"[✓] Updated spec passed validation for RuntimePolicy '{name}'."
-        logger.info(success_message)
-        validation_logs.append(success_message)
+
+        success_message = f"Updated spec passed validation for RuntimePolicy '{name}'."
+        summary_message = f"Valid policy found: {name}"
 
         patch.status['validation'] = "success"
 
+        logger.info(success_message)
+        logger.info(summary_message)
+
+        validation_logs.append(success_message)
+        validation_logs.append(summary_message)
+
     except ValueError as e:
-        error_message = f"[✗] Validation failed on update for '{name}': {e}"
-        logger.error(error_message)
-        validation_logs.append(error_message)
+        error_message = f"Validation failed on update for '{name}': {e}"
+        skip_message = f"Skipping invalid policy '{name}' due to failed validation: {e}"
 
         patch.status['validation'] = f"failed: {str(e)}"
+
+        logger.error(error_message)
+        logger.warning(skip_message)
+
+        validation_logs.append(error_message)
+        validation_logs.append(skip_message)
+
         raise kopf.PermanentError(f"Validation failed: {e}")
+
  
 @kopf.on.delete('runtimepolicies.enact.eu', version='v1alpha1')
 def on_delete(name, namespace, **kwargs):
