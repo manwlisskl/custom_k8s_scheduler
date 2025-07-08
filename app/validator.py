@@ -116,9 +116,8 @@ def validate_runtime_spec(spec: dict, name: str, logger) -> None:
         logger.info(f"Full validation complete for '{name}'")
 
     except Exception as e:
-        logger.error(f"Validation failed for '{name}': {e}")
         logger.debug(traceback.format_exc())
-        raise
+        raise  # Let the caller (controller or API) log the final result
 
 
 def validate_structure(yaml_data: Any, schema: dict, recursive_limit: int, path: str = "", errors: list = None) -> list:
