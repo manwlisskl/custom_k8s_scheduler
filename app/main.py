@@ -134,31 +134,31 @@ def run_flask_app():
  
 @kopf.on.startup()
 def startup(**_):
-    global_logger.info("ENACT Runtime Policy Operator is starting...")
+    logger.info("ENACT Runtime Policy Operator is starting...")
     flask_thread = threading.Thread(target=run_flask_app)
     flask_thread.daemon = True
     flask_thread.start()
-    global_logger.info("Flask API server thread started.")
+    logger.info("Flask API server thread started.")
 
  
 @kopf.on.create('runtimepolicies.enact.eu', version='v1alpha1')
 def validate_on_create(spec, name, namespace, patch, **kwargs):
     message = f"[INSERT] RuntimePolicy '{name}' created in namespace '{namespace}'."
-    global_logger.info(message)
+    logger.info(message)
     validation_logs.append(message)
 
     try:
-        global_logger.info(f"[TRACE] Starting validation for '{name}'")
-        validate_runtime_spec(dict(spec), name, global_logger)
-        global_logger.info(f"[TRACE] Finished validation logic for '{name}'")
+        logger.info(f"[TRACE] Starting validation for '{name}'")
+        validate_runtime_spec(dict(spec), name, logger)
+        logger.info(f"[TRACE] Finished validation logic for '{name}'")
 
         success_message = f"[✓] Validation passed for RuntimePolicy '{name}'."
         summary_message = f"[✓] Valid policy found: {name}"
 
         patch.status['validation'] = "success"
 
-        global_logger.info(success_message)
-        global_logger.info(summary_message)
+        logger.info(success_message)
+        logger.info(summary_message)
 
         validation_logs.append(success_message)
         validation_logs.append(summary_message)
@@ -169,8 +169,8 @@ def validate_on_create(spec, name, namespace, patch, **kwargs):
 
         patch.status['validation'] = f"failed: {str(e)}"
 
-        global_logger.error(error_message)
-        global_logger.warning(skip_message)
+        logger.error(error_message)
+        logger.warning(skip_message)
 
         validation_logs.append(error_message)
         validation_logs.append(skip_message)
@@ -180,19 +180,19 @@ def validate_on_create(spec, name, namespace, patch, **kwargs):
 @kopf.on.update('runtimepolicies.enact.eu', version='v1alpha1')
 def on_update(spec, name, namespace, patch, **kwargs):
     message = f"[UPDATE] RuntimePolicy '{name}' updated in namespace '{namespace}'."
-    global_logger.info(message)
+    logger.info(message)
     validation_logs.append(message)
 
     try:
-        validate_runtime_spec(dict(spec), name, global_logger)
+        validate_runtime_spec(dict(spec), name, logger)
 
         success_message = f"Updated spec passed validation for RuntimePolicy '{name}'."
         summary_message = f"Valid policy found: {name}"
 
         patch.status['validation'] = "success"
 
-        global_logger.info(success_message)
-        global_logger.info(summary_message)
+        logger.info(success_message)
+        logger.info(summary_message)
 
         validation_logs.append(success_message)
         validation_logs.append(summary_message)
@@ -203,8 +203,8 @@ def on_update(spec, name, namespace, patch, **kwargs):
 
         patch.status['validation'] = f"failed: {str(e)}"
 
-        global_logger.error(error_message)
-        global_logger.warning(skip_message)
+        logger.error(error_message)
+        logger.warning(skip_message)
 
         validation_logs.append(error_message)
         validation_logs.append(skip_message)
@@ -214,7 +214,7 @@ def on_update(spec, name, namespace, patch, **kwargs):
 @kopf.on.delete('runtimepolicies.enact.eu', version='v1alpha1')
 def on_delete(name, namespace, **kwargs):
     message = f"[DELETE] RuntimePolicy '{name}' deleted from namespace '{namespace}'."
-    global_logger.info(message)
+    logger.info(message)
     validation_logs.append(message)
  
 # === Main Entrypoint ===
