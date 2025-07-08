@@ -146,23 +146,34 @@ def startup(**_):
 def log_policy_result(name, messages, status, patch):
     with log_lock:
         validation_summary[name] = status
+
         # Avoid appending duplicate messages
-        existing = set(validation_log_map.get(name, []))
-        for msg in messages:
-            if msg not in existing:
-                validation_log_map[name].append(msg)
+        existing_messages = set(validation_log_map.get(name, []))
+        new_messages = [msg for msg in messages if msg not in existing_messages]
+        validation_log_map[name].extend(new_messages)
+
+        # Update status
         patch.status['validation'] = status
+
+        # Log just this policy's messages
         logger.info(f"=== Validation Report for '{name}' ({status}) ===")
-        for line in messages:
+        for line in new_messages:
             logger.info(f"  {line}")
         logger.info("==============================================")
 
 
 
+
 @kopf.on.create('runtimepolicies.enact.eu', version='v1alpha1')
-def validate_on_create(spec, name, namespace, patch, **kwargs):
-    messages = [f"[INSERT] RuntimePolicy '{name}' created in namespace '{namespace}'.",
-                f"[TRACE] Starting validation for '{name}'"]
+def validate_on_create(spec, name, namespace, status, patch, **kwargs):
+    if status.get("validation") in ["success", "failure"] or status.get("validation", "").startswith("failed:"):
+        logger.info(f"Skipping re-validation for '{name}', already processed.")
+        return
+
+    messages = [
+        f"[INSERT] RuntimePolicy '{name}' created in namespace '{namespace}'.",
+        f"[TRACE] Starting validation for '{name}'"
+    ]
     try:
         validate_runtime_spec(dict(spec), name, logger)
         messages.append(f"[TRACE] Finished validation logic for '{name}'")
@@ -173,10 +184,17 @@ def validate_on_create(spec, name, namespace, patch, **kwargs):
         log_policy_result(name, messages, f"failed: {e}", patch)
 
 
+
 @kopf.on.update('runtimepolicies.enact.eu', version='v1alpha1')
-def validate_on_update(spec, name, namespace, patch, **kwargs):
-    messages = [f"[UPDATE] RuntimePolicy '{name}' updated in namespace '{namespace}'.",
-                f"[TRACE] Starting validation for updated policy '{name}'"]
+def validate_on_update(spec, name, namespace, status, patch, **kwargs):
+    if status.get("validation") in ["success", "failure"] or status.get("validation", "").startswith("failed:"):
+        logger.info(f"Skipping re-validation for updated '{name}', already processed.")
+        return
+
+    messages = [
+        f"[UPDATE] RuntimePolicy '{name}' updated in namespace '{namespace}'.",
+        f"[TRACE] Starting validation for updated policy '{name}'"
+    ]
     try:
         validate_runtime_spec(dict(spec), name, logger)
         messages.append(f"[TRACE] Finished validation logic for updated policy '{name}'")
