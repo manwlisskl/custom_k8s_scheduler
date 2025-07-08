@@ -142,7 +142,7 @@ def startup(**_):
     flask_thread.start()
     logger.info("Flask API server thread started.")
 
- '''
+'''
 @kopf.on.create('runtimepolicies.enact.eu', version='v1alpha1')
 def validate_on_create(spec, name, namespace, patch, **kwargs):
     message = f"[INSERT] RuntimePolicy '{name}' created in namespace '{namespace}'."
