@@ -79,18 +79,22 @@ SCHEMA = {
     }
 }
 
-regex_hints = {
-    r"\b\d+(\.\d+)?Gi\b": "Hint: Expected format like '4Gi' (e.g. memory)",
-    r"\b\d+(\.\d+)?Mhz\b": "Hint: Expected format like '3200Mhz' (e.g. RAM timings)",
-    r"\b\d+(\.\d+)?GbE\b": "Hint: Expected format like '1GbE' (e.g. NIC speed)",
-    r"\b\d+(\.\d+)?TB\b": "Hint: Expected format like '1.5TB' (e.g. volume)",
-    r"\b\d+(\.\d+)?Gbps/\d+(\.\d+)?Gbps\b": "Hint: Expected format like '1Gbps/10Gbps' (e.g. bandwidth)",
-    r"\b\d+(\.\d+)?ms\b": "Hint: Expected format like '5ms' (e.g. latency/jitter)",
-    r"\b\d+(\.\d+)?KW\b": "Hint: Expected format like '0.5KW' (e.g. energy consumption)"
-}
+def get_hint_for_pattern(pattern: str) -> str:
+    regex_hints = {
+        r"\b\d+(\.\d+)?Gbps/\d+(\.\d+)?Gbps\b": "Hint: Expected format like '1Gbps/10Gbps'",
+        r"\b\d+(\.\d+)?Gi\b": "Hint: Expected format like '4Gi' (e.g. memory)",
+        r"\b\d+(\.\d+)?TB\b": "Hint: Expected format like '1.5TB'",
+        r"\b\d+(\.\d+)?Mhz\b": "Hint: Expected format like '3200Mhz'",
+        r"\b\d+(\.\d+)?ms\b": "Hint: Expected format like '5ms'",
+        r"\b\d+(\.\d+)?GbE\b": "Hint: Expected format like '1GbE' (network speed)",
+        r"\b\d+(\.\d+)?KW\b": "Hint: Expected format like '0.5KW' (energy consumption)"
+    }
 
-def get_hint_for_pattern(pattern):
-    return regex_hints.get(pattern, "")
+    # Normalize backslashes
+    for key, hint in regex_hints.items():
+        if pattern == key or pattern.encode().decode("unicode_escape") == key:
+            return hint
+    return ""
 
 def validate_runtime_spec(spec: dict, name: str, logger) -> None:
     try:
@@ -145,13 +149,13 @@ def validate_structure(yaml_data, schema, recursive_limit, path="", errors=None)
 
         # Regex validation for single string values
         if expected_value.get('type') == 'string' and 'regex' in expected_value:
-            pattern = expected_value['regex']
-            if isinstance(value, str) and re.fullmatch(pattern, value) is None:
-                hint = get_hint_for_pattern(pattern)
-                errors.append(
-                    f"[ERROR] Regex pattern [{pattern}] not matching at '{current_path}' (value: {value})." +
-                    (f" {hint}" if hint else "")
-                )
+        pattern = expected_value['regex']
+        if isinstance(value, str) and re.fullmatch(pattern, value) is None:
+            hint = get_hint_for_pattern(pattern)
+            errors.append(
+                f"[ERROR] Regex pattern [{pattern}] not matching at '{current_path}' (value: {value})." +
+                (f" {hint}" if hint else "")
+            )
 
         # Recurse for dicts
         if expected_value.get('type') == 'dict':
