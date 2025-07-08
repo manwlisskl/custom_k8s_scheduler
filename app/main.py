@@ -148,12 +148,10 @@ def log_policy_result(name, messages, status, patch):
         validation_summary[name] = status
         validation_log_map[name].extend(messages)
         patch.status['validation'] = status
-        logger.info("=== RuntimePolicy Validation Summary ===")
-        for k, v in validation_summary.items():
-            logger.info(f"- {k}: {v}")
-            for line in validation_log_map.get(k, []):
-                logger.info(f"  {line}")
-        logger.info("========================================")
+        logger.info(f"=== Validation Report for '{name}' ({status}) ===")
+        for line in messages:
+            logger.info(f"  {line}")
+        logger.info("==============================================")
 
 
 @kopf.on.create('runtimepolicies.enact.eu', version='v1alpha1')
