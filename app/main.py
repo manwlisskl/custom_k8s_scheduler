@@ -144,9 +144,12 @@ def startup(**_):
  
 @kopf.on.create('runtimepolicies.enact.eu', version='v1alpha1')
 def validate_on_create(spec, name, namespace, patch, **kwargs):
+    global validation_summary
+
     message = f"[INSERT] RuntimePolicy '{name}' created in namespace '{namespace}'."
     logger.info(message)
-    validation_logs.append(message)
+    if message not in validation_logs:
+        validation_logs.append(message)
 
     try:
         logger.info(f"[TRACE] Starting validation for '{name}'")
@@ -161,7 +164,9 @@ def validate_on_create(spec, name, namespace, patch, **kwargs):
         logger.info(success_message)
         logger.info(summary_message)
 
-        validation_logs.append(summary_message)
+        if summary_message not in validation_logs:
+            validation_logs.append(summary_message)
+
         validation_summary[name] = "success"
 
     except ValueError as e:
@@ -171,12 +176,14 @@ def validate_on_create(spec, name, namespace, patch, **kwargs):
         patch.status['validation'] = f"failed: {str(e)}"
 
         logger.warning(skip_message)
+
         if skip_message not in validation_logs:
             validation_logs.append(skip_message)
 
-        validation_summary[name] = "failure"
+        validation_summary[name] = "failed"
+
         raise kopf.PermanentError(f"Validation failed: {e}")
-    
+
     finally:
         logger.info("=== RuntimePolicy Validation Summary ===")
         for policy_name, result in validation_summary.items():
@@ -187,9 +194,12 @@ def validate_on_create(spec, name, namespace, patch, **kwargs):
 
 @kopf.on.update('runtimepolicies.enact.eu', version='v1alpha1')
 def on_update(spec, name, namespace, patch, **kwargs):
+    global validation_summary
+
     message = f"[UPDATE] RuntimePolicy '{name}' updated in namespace '{namespace}'."
     logger.info(message)
-    validation_logs.append(message)
+    if message not in validation_logs:
+        validation_logs.append(message)
 
     try:
         validate_runtime_spec(dict(spec), name, logger)
@@ -202,23 +212,27 @@ def on_update(spec, name, namespace, patch, **kwargs):
         logger.info(success_message)
         logger.info(summary_message)
 
-        validation_logs.append(summary_message)
+        if summary_message not in validation_logs:
+            validation_logs.append(summary_message)
+
         validation_summary[name] = "success"
 
     except ValueError as e:
         skip_message = f"Skipping invalid policy '{name}' due to failed validation:\n{e}"
         logger.warning(skip_message)
+
         if skip_message not in validation_logs:
             validation_logs.append(skip_message)
 
         patch.status['validation'] = "failure"
-        validation_summary[name] = "failure"
+        validation_summary[name] = "failed"
 
     finally:
         logger.info("=== RuntimePolicy Validation Summary ===")
         for policy_name, result in validation_summary.items():
             logger.info(f"- {policy_name}: {result}")
         logger.info("========================================")
+
  
 @kopf.on.delete('runtimepolicies.enact.eu', version='v1alpha1')
 def on_delete(name, namespace, **kwargs):
