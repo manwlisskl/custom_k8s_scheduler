@@ -109,7 +109,7 @@ def validate_runtime_spec(spec: dict, name: str, logger) -> None:
 
     if errors:
         full_error_msg = "\n".join(sorted(set(errors)))  # Remove duplicates + clean
-        #raise ValueError(f"Validation failed for '{name}':\n{full_error_msg}")
+        
         raise ValueError(full_error_msg)
     return
 
