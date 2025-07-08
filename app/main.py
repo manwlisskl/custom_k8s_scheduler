@@ -142,7 +142,7 @@ def startup(**_):
     flask_thread.start()
     logger.info("Flask API server thread started.")
 
-'''
+
 @kopf.on.create('runtimepolicies.enact.eu', version='v1alpha1')
 def validate_on_create(spec, name, namespace, patch, **kwargs):
     message = f"[INSERT] RuntimePolicy '{name}' created in namespace '{namespace}'."
@@ -236,6 +236,7 @@ def on_update(spec, name, namespace, patch, **kwargs):
         logger.info("========================================")
 
 ''' 
+
 @kopf.on.create('runtimepolicies.enact.eu', version='v1alpha1')
 def validate_on_create(spec, name, namespace, patch, **kwargs):
     validation_log_map.setdefault(name, []).append(f"[INSERT] RuntimePolicy '{name}' created in namespace '{namespace}'.")
@@ -289,7 +290,7 @@ def on_update(spec, name, namespace, patch, **kwargs):
     finally:
         print_final_validation_summary()
         
-
+'''
 
  
 @kopf.on.delete('runtimepolicies.enact.eu', version='v1alpha1')
@@ -298,7 +299,7 @@ def on_delete(name, namespace, **kwargs):
     logger.info(message)
     validation_log_map.setdefault(name, []).append(message)
     
-
+'''
 def print_final_validation_summary():
     logger.info("\n========= RuntimePolicy Validation Report =========")
 
@@ -311,7 +312,7 @@ def print_final_validation_summary():
                     logger.info(line)
 
     logger.info("===================================================")
-
+'''
  
 # === Main Entrypoint ===
 if __name__ == "__main__":
