@@ -260,7 +260,7 @@ def validate_on_create(spec, name, namespace, patch, **kwargs):
         raise kopf.PermanentError(f"Validation failed: {e}")
 
     finally:
-        print_final_validation_summary()
+        print_policy_summary()
         
         
 @kopf.on.update('runtimepolicies.enact.eu', version='v1alpha1')
@@ -287,7 +287,7 @@ def on_update(spec, name, namespace, patch, **kwargs):
         raise kopf.PermanentError(f"Validation failed: {e}")
 
     finally:
-        print_final_validation_summary()
+        print_policy_summary()
         
 
 
@@ -299,16 +299,22 @@ def on_delete(name, namespace, **kwargs):
     validation_log_map.setdefault(name, []).append(message)
     
 
-def print_final_validation_summary():
-    logger.info("\n========= RuntimePolicy Validation Report =========")
+def print_all_validation_summaries():
+    logger.info("========= RuntimePolicy Validation Report =========")
 
     for status in ("success", "failure"):
-        logger.info(f"\n--- Policies with status: {status.upper()} ---")
+        header_printed = False
         for policy_name, result in validation_summary.items():
             if result == status:
-                logger.info(f"\n{policy_name}:")
+                if not header_printed:
+                    logger.info(f"--- Policies with status: {status.upper()} ---")
+                    header_printed = True
+                logger.info(f"{policy_name}:")
                 for line in validation_log_map.get(policy_name, []):
-                    logger.info(line)
+                    logger.info(f"  {line}")
+        if not header_printed:
+            logger.info(f"--- Policies with status: {status.upper()} ---")
+            logger.info("  (none)")
 
     logger.info("===================================================")
 
