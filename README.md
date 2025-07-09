@@ -49,6 +49,28 @@ The Application Policy Model Validator currently supports the following features
 - Logs validation attempts with detailed schema violation information.
 - Integrates seamlessly with ENACT's platform for policy-driven orchestration of hyper-distributed applications.
 
+## Project Status
+
+**Project status: beta**
+
+Current CRD API version: `enact.eu/v1`
+
+The Application Policy Model Validator is under active development as part of the ENACT platform. While the core validation functionality is stable and fully operational, the operator is still undergoing integration testing across diverse Kubernetes environments.
+
+## Prerequisites
+
+- **Kubernetes ≥ 1.20**  
+  Required for stable support of CustomResourceDefinitions (CRDs) and controller-runtime compatibility with recent Python-based operators.
+
+- **Python 3.8+**  
+  Required for local development or testing the operator outside Kubernetes (e.g., for validating YAML via the Flask API).
+
+- **Helm 3+**  
+  Required for deploying the operator using the provided Helm chart.
+
+- **Docker**  
+  Required to build and package the operator container if not using pre-built images.
+
 ##  How It Works
 
 
