@@ -71,102 +71,47 @@ The Application Policy Model Validator is under active development as part of th
 - **Docker**  
   Required to build and package the operator container if not using pre-built images.
 
-##  How It Works
+## Architecture
 
+The operator follows a lightweight architecture using the [Kopf](https://kopf.readthedocs.io/en/latest/) Python framework:
 
-- The operator listens for changes to resources of kind `ApplicationRuntime` (defined via CRD).
-- When a resource is created or updated:
-  - The operator extracts the `spec`
-  - It passes it to a deep validator module (`validator.py`) that checks:
-    - Structure (nested dictionaries)
-    - Data formats (regex for fields like `volume: 4TB`, `gpu: 40Gi`)
-    - Required fields and value constraints (e.g., `cpu.cores.min` ≥ 4)
-- If validation fails:
-  - The operator raises a `PermanentError` and blocks the resource
-- If successful:
-  - A log entry is written and the resource is accepted
+- Watches for `RuntimePolicy` resource `create` and `update` events
+- Validates incoming objects using the `validator.py` module
+- Logs results and exposes a Flask REST API with endpoints for manual checks
+- Packaged as a Docker container and deployed via Helm
 
+```plaintext
+┌────────────────────┐
+│ RuntimePolicy CRD  │
+└────────┬───────────┘
+         │ create/update
+         ▼
+  ┌──────────────┐
+  │ Kopf Handler │───┐
+  └──────┬───────┘   │
+         ▼           ▼
+ ┌─────────────┐ ┌──────────────┐
+ │ validator.py│ │ Flask API    │
+ └─────────────┘ └────┬─────────┘
+                      ▼
+                Logs + REST `/check`
+                ```
+## RuntimePolicy CRD
 
----
+The operator validates objects of kind `RuntimePolicy`, defined under:
 
-## Deployment
+```yaml
+apiVersion: enact.eu/v1
+kind: RuntimePolicy
+metadata:
+  name: example-runtime-policy
+spec:
+  targetApplication: demo-app
+  requirements:
+    performance: { cpu: 2, ram: "2Gi" }
+    network: { latency: "low", bandwidth: "high" }
+    energy: { type: "renewable" }
 
-All components are deployed within the `enact` namespace by default. If you wish to use a different namespace, update `values.yaml` accordingly.
+## Architecture
 
----
-
-##  Operator Lifecycle
-
-
-| Event | Action |
-|-------|--------|
-| `on.create` | Validates spec on resource creation |
-| `on.update` | Re-validates on changes |
-| `on.delete` | Logs deletion |
-| `@on.startup` | Logs when the operator starts |
-
-
----
-
-
-## Helm Installation
-
-Ensure you have access to the internal GitLab Docker registry before proceeding.
-
-```bash
-helm upgrade --install runtimepolicy-enact-eu ./chart/ \
-  --namespace enact --create-namespace
-
-```
----
-
-## Docker Image
-
-To build and run locally (or in CI):
-
-```bash
-docker build -t application-policy-model-validator:latest .
-docker run -p 8080:8080 application-policy-model-validator:latest
-```
-  ---
-
- ## Custom Resource Definition (CRD)
-
-The system defines a custom resource: RuntimePolicy (group: enact.eu, version: v1alpha1).
-
-Apply the CRD manually (optional, Helm does this by default):
-
-```bash
-kubectl apply -f chart/runtimepolicies.yaml
-
-  ---
-```
-  ---
-
- ## API Endpoints
-
-Once deployed, the Flask API provides these endpoints:
-
-| Endpoint | Description |
-|-------|--------|
-| /healthz	 | Returns health status of the service |
-| /check (POST) | Validates a given application policy (YAML) |
-| /logs | Shows logs from validation events |
-
-
- ## Development Notes
-
-The validation logic is in validator.py, which enforces schema rules using recursion and regex matching.
-
-The operator (using Kopf) watches for create/update/delete events on RuntimePolicy resources.
-
-  ---
-
- ## Uninstall
-
-To remove all APMV resources:
-
-```bash
-helm uninstall runtimepolicy-enact-eu -n enact
-```
-  ---
+The operator 
