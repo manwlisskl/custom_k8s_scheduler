@@ -1,23 +1,41 @@
 #  Application Runtime Operator (Kopf-based)
-## Overview
+## What is Application Runtime Operator?
+The Application Policy Model Validator is a Kubernetes operator developed as part of the ENACT project to ensure the correctness and compliance of RuntimePolicy custom resources, which describe how distributed applications should operate across cloud and edge infrastructures.
+These policies include parameters for performance, network, storage, energy, and execution environments.
 
-The **Application Policy Model Validator** provides [Kubernetes](https://kubernetes.io)-native validation and monitoring of `RuntimePolicy` custom resources in support of ENACT’s cloud-edge continuum. The purpose of this project is to ensure that runtime execution policies are syntactically and semantically correct before orchestration, enabling secure and adaptive deployment of applications.
+The validator continuously monitors and validates RuntimePolicy objects to ensure syntactic and semantic correctness. As a result, this prevents misconfigurations that could disrupt orchestration.
 
-The validator includes, but is not limited to, the following features:
+Built using the Kopf framework, the operator implements a loop that detects and handles changes to policy objects in real-time. It supports policy-driven orchestration aligned with ENACT’s platform requirements. It is deployable across heterogeneous Kubernetes environments.
 
-- **Kubernetes Custom Resources:** Watches and validates `RuntimePolicy` CRs that describe expected runtime behavior for distributed applications (e.g., compute, network, storage, energy, security constraints).
-  
-- **Automated Policy Validation:** Automatically detects creation and modification events for RuntimePolicy resources and blocks invalid specifications using a custom recursive validation engine.
-
-- **Policy-Driven Orchestration Support:** Enforces alignment between developer-defined execution requirements and the runtime context across heterogeneous Kubernetes environments.
-
-- **REST API for Manual Validation:** Exposes HTTP endpoints for policy checking (`/check`), service status (`/healthz`), and log inspection (`/logs`).
-
+As part of ENACT’s ecosystem, the validator ensures alignment between developer-defined application needs and runtime deployment contexts. It enables both proactive validation of policies and reactive enforcement mechanisms, supporting the adaptive and secure execution of distributed applications across the cloud continuum.
 
 This operator is designed to validate **ApplicationRuntime** resources in a Kubernetes cluster, ensuring they conform to strict schema and format rules. The operator is implemented using [Kopf (Kubernetes Operator Pythonic Framework)](https://kopf.readthedocs.io/en/stable/)
 
-
 ---
+## Quick Start
+
+For a more detailed walkthrough, please refer to the [Deployment](https://www.kubeflow.org/docs/components/spark-operator/getting-started/) section.
+
+### Install the Operator using Helm
+
+```bash
+# Add the repository 
+# helm repo add application-policy https://MANOLI.example.com/helm-charts
+
+# Install the operator into the 'enact' namespace and wait for the deployment to complete
+helm install runtimepolicy-enact-eu ./chart/ \
+    --namespace enact \
+    --create-namespace \
+    --wait
+
+# Apply a sample RuntimePolicy CR
+kubectl apply -f chart/test-policy.yaml
+
+# Check if the validation succeeded or failed
+kubectl logs -n enact deployment/runtimepolicy-enact-eu
+
+kubectl delete -f chart/test-policy.yaml
+
 
 ## Dependencies
 
