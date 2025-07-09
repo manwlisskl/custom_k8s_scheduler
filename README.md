@@ -36,16 +36,18 @@ kubectl logs -n enact deployment/runtimepolicy-enact-eu
 
 kubectl delete -f chart/test-policy.yaml
 ``` 
+## Features
 
-## Dependencies
+The Application Policy Model Validator currently supports the following features:
 
-This system is based on several open-source tools and technologies:
-
-- Python (Flask, kopf)
-- Kubernetes (CRDs, RBAC, Services)
-- Helm
-- Docker
-
+- Supports Kubernetes 1.20+ and any CRD-compatible cluster.
+- Continuously monitors `RuntimePolicy` custom resources for creation and updates.
+- Validates policies against a defined recursive schema with strict field rules.
+- Prevents the orchestration of misconfigured or incomplete runtime policies.
+- Enables declarative specification of runtime requirements for applications, including performance, energy, networking, and security.
+- Exposes a RESTful API for manual policy validation (`/check`), health monitoring (`/healthz`), and log access (`/logs`).
+- Logs validation attempts with detailed schema violation information.
+- Integrates seamlessly with ENACT's platform for policy-driven orchestration of hyper-distributed applications.
 
 ##  How It Works
 
