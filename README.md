@@ -96,6 +96,18 @@ The operator follows a lightweight architecture using the [Kopf](https://kopf.re
                       ▼
                 Logs + REST `/check`
 ``` 
+## Project Layout
+
+| File/Directory        | Description                                                       |
+|-----------------------|-------------------------------------------------------------------|
+| `main.py`             | Entry point: Kopf-based operator logic for resource watching      |
+| `validator.py`        | Schema-based validator for RuntimePolicy CRD                      |
+| `requirements.txt`    | Python dependencies                                               |
+| `Dockerfile`          | Builds the operator container                                     |
+| `chart/`              | Helm chart with CRD, deployment, and example policy               |
+| `chart/runtimepolicies.yaml` | Defines the CRD for RuntimePolicy resources             |
+| `chart/test-policy.yaml`     | Example policy to validate                             |
+| `.gitlab-ci.yml`      | CI pipeline definition for GitLab      
 ## RuntimePolicy CRD
 
 The operator validates objects of kind `RuntimePolicy`, defined under:
