@@ -127,20 +127,7 @@ The operator follows a lightweight architecture using the [Kopf](https://kopf.re
 | `.gitlab-ci.yml`      | CI pipeline definition for GitLab      
 ## RuntimePolicy CRD
 
-The operator validates objects of kind `RuntimePolicy`, defined under:
-
-```yaml
-apiVersion: enact.eu/v1
-kind: RuntimePolicy
-metadata:
-  name: example-runtime-policy
-spec:
-  targetApplication: demo-app
-  requirements:
-    performance: { cpu: 2, ram: "2Gi" }
-    network: { latency: "low", bandwidth: "high" }
-    energy: { type: "renewable" }
-```
+To support Kubernetes-based environments, the Application Policy model is offered as a CRD named ‘RuntimePolicy’. To avoid naming conflicts the CRD is grouped under the ‘enact.eu’ group. This provides a structured way to define detailed operational and resource requirements for applications deployed in a Kubernetes environment, ranging from specific CPU features, GPU models, and network characteristics such as bandwidth and latency, placement of data storage volumes. Moreover, security parameters, privacy considerations (such as the nature of data), energy consumption, and required software environments are also supported enabling developed to fully express the runtime characteristics of their application to management systems and where their workloads should execute based on performance, hardware, and regulatory needs. 
 
 ## API Endpoints
 
