@@ -111,6 +111,7 @@ spec:
     performance: { cpu: 2, ram: "2Gi" }
     network: { latency: "low", bandwidth: "high" }
     energy: { type: "renewable" }
+```
 
 ## API Endpoints
 
