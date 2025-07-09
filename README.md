@@ -131,5 +131,4 @@ helm uninstall runtimepolicy-enact-eu --namespace enact
 ## References
 
 - [ENACT GitLab Repository](https://gitlab.eclipse.org/eclipse-research-labs/enact-project)
-- [ENACT D6.2: Security, Privacy and Quality Mechanisms](https://gitlab.eclipse.org/eclipse-research-labs/enact-project)
 - [Kopf Python Operator Framework](https://kopf.readthedocs.io/en/latest/)
