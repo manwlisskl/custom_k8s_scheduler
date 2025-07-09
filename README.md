@@ -1,4 +1,18 @@
 #  Application Runtime Operator (Kopf-based)
+## Overview
+
+The **Application Policy Model Validator** provides [Kubernetes](https://kubernetes.io)-native validation and monitoring of `RuntimePolicy` custom resources in support of ENACT’s cloud-edge continuum. The purpose of this project is to ensure that runtime execution policies are syntactically and semantically correct before orchestration, enabling secure and adaptive deployment of applications.
+
+The validator includes, but is not limited to, the following features:
+
+- **Kubernetes Custom Resources:** Watches and validates `RuntimePolicy` CRs that describe expected runtime behavior for distributed applications (e.g., compute, network, storage, energy, security constraints).
+  
+- **Automated Policy Validation:** Automatically detects creation and modification events for RuntimePolicy resources and blocks invalid specifications using a custom recursive validation engine.
+
+- **Policy-Driven Orchestration Support:** Enforces alignment between developer-defined execution requirements and the runtime context across heterogeneous Kubernetes environments.
+
+- **REST API for Manual Validation:** Exposes HTTP endpoints for policy checking (`/check`), service status (`/healthz`), and log inspection (`/logs`).
+
 
 This operator is designed to validate **ApplicationRuntime** resources in a Kubernetes cluster, ensuring they conform to strict schema and format rules. The operator is implemented using [Kopf (Kubernetes Operator Pythonic Framework)](https://kopf.readthedocs.io/en/stable/)
 
