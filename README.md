@@ -81,20 +81,37 @@ The operator follows a lightweight architecture using the [Kopf](https://kopf.re
 - Packaged as a Docker container and deployed via Helm
 
 ```plaintext
-┌────────────────────┐
-│ RuntimePolicy CRD  │
-└────────┬───────────┘
-         │ create/update
-         ▼
-  ┌──────────────┐
-  │ Kopf Handler │───┐
-  └──────┬───────┘   │
-         ▼           ▼
- ┌─────────────┐ ┌──────────────┐
- │ validator.py│ │ Flask API    │
- └─────────────┘ └────┬─────────┘
-                      ▼
-                Logs + REST `/check`
+                     ┌────────────────────────────┐
+                     │  Applications / Services   │
+                     └────────────┬───────────────┘
+                                  │
+                                  │ Request runtime policies
+                                  ▼
+                   ┌───────────────────────────────┐
+                   │ Application Policy Model      │
+                   │         Operator              │
+                   └────┬──────────────┬────────────┘
+                        │              │
+            Tracking    │              │  Change events
+                        ▼              ▼
+              ┌────────────────────────────────┐
+              │     Kubernetes API Server      │
+              └────┬──────────────────┬────────┘
+                   │                  │
+                   │ Validate         │ Update/Modify CRDs
+                   ▼                  ▲
+         ┌──────────────────┐         │
+         │ Application      │◄────────┘
+         │ Policy CRD       │
+         └──────────────────┘
+                         ▲
+                         │
+                  Write / Validate runtime policies
+                         │
+                ┌───────────────────┐
+                │    Developer      │
+                └───────────────────┘
+
 ``` 
 ## Project Layout
 
