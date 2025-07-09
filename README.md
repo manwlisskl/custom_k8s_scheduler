@@ -95,7 +95,7 @@ The operator follows a lightweight architecture using the [Kopf](https://kopf.re
  └─────────────┘ └────┬─────────┘
                       ▼
                 Logs + REST `/check`
-                ```
+``` 
 ## RuntimePolicy CRD
 
 The operator validates objects of kind `RuntimePolicy`, defined under:
@@ -112,6 +112,23 @@ spec:
     network: { latency: "low", bandwidth: "high" }
     energy: { type: "renewable" }
 
-## Architecture
+## API Endpoints
 
-The operator 
+| Endpoint        | Method | Description                                |
+|-----------------|--------|--------------------------------------------|
+| `/check`        | POST   | Submit a policy JSON for validation        |
+| `/healthz`      | GET    | Liveness and readiness probe               |
+| `/logs`         | GET    | Returns recent validation logs             |
+
+## Uninstall
+
+To remove the operator from the cluster:
+
+```bash
+helm uninstall runtimepolicy-enact-eu --namespace enact
+```
+## References
+
+- [ENACT GitLab Repository](https://gitlab.eclipse.org/eclipse-research-labs/enact-project)
+- [ENACT D6.2: Security, Privacy and Quality Mechanisms](https://gitlab.eclipse.org/eclipse-research-labs/enact-project)
+- [Kopf Python Operator Framework](https://kopf.readthedocs.io/en/latest/)
