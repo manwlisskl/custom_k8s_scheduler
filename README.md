@@ -131,11 +131,14 @@ To support Kubernetes-based environments, the Application Policy model is offere
 
 ## API Endpoints
 
-| Endpoint        | Method | Description                                |
-|-----------------|--------|--------------------------------------------|
-| `/check`        | POST   | Submit a policy JSON for validation        |
-| `/healthz`      | GET    | Liveness and readiness probe               |
-| `/logs`         | GET    | Returns recent validation logs             |
+## API Endpoints
+
+| Endpoint                                                      | Method | Description                                                     |
+|---------------------------------------------------------------|--------|-----------------------------------------------------------------|
+| `/check`                                                      | POST   | Submit a policy JSON for validation                             |
+| `/healthz`                                                    | GET    | Liveness and readiness probe                                    |
+| `/logs`                                                       | GET    | Returns recent validation logs                                  |
+| `/deployments/<namespace>/<deployment>/policies?summary=true` | GET    | Lists policies matching a deployment’s labels (optional summary) |
 
 ## Uninstall
 
