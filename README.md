@@ -35,7 +35,7 @@ kubectl apply -f chart/test-policy.yaml
 kubectl logs -n enact deployment/runtimepolicy-enact-eu
 
 kubectl delete -f chart/test-policy.yaml
-
+``` 
 
 ## Dependencies
 
