@@ -1,23 +1,19 @@
 ##  Application Runtime Operator (Kopf-based)
-The Application Policy Model Validator is a Kubernetes operator developed as part of the ENACT project to ensure the correctness and compliance of RuntimePolicy custom resources, which describe how distributed applications should operate across cloud and edge infrastructures. These policies include parameters such as compute, network, storage, energy characteristics of distributed applications
-The operator monitors the cluster for newly registered RuntimePolicy objects and notifies other components and services for updates. It provides an API for other services to request policies related to distributed applications
-The application runtime operator is built using the Kopf python framework [Kopf](https://kopf.readthedocs.io/en/latest/) and is distrbiuted as a Helm chart.
-As part of ENACT’s ecosystem, the validator ensures alignment between developer-defined application needs and runtime deployment contexts. It enables both proactive validation of policies and reactive enforcement mechanisms, supporting the adaptive and secure execution of distributed applications across the cloud continuum.
+The Application Policy Model Validator is a Kubernetes operator developed as part of the ENACT project to ensure the correctness and compliance of RuntimePolicy custom resources, which describe how distributed applications should operate across cloud and edge infrastructures. These policies include parameters such as compute, network, storage, and energy characteristics of distributed applications. The operator monitors the cluster for newly registered RuntimePolicy objects and notifies other components and services of updates. It provides an API for other services to request policies related to distributed applications. The application runtime operator is built using the [Kopf](https://kopf.readthedocs.io/en/latest/) Python framework and is distributed as a Helm chart. As part of ENACT’s ecosystem, the validator ensures alignment between developer-defined application needs and runtime deployment contexts. It enables both proactive validation of policies and reactive enforcement mechanisms, supporting the adaptive and secure execution of distributed applications across the cloud continuum.
 
 ## RuntimePolicy CRD
-To support Kubernetes-based environments, the Application Policy model is offered as a CRD named ‘RuntimePolicy’. To avoid naming conflicts the CRD is grouped under the ‘enact.eu’ group. This provides a structured way to define detailed operational and resource requirements for applications deployed in a Kubernetes environment, ranging from specific CPU features, GPU models, and network characteristics such as bandwidth and latency, placement of data storage volumes. Moreover, security parameters, privacy considerations (such as the nature of data), energy consumption, and required software environments are also supported enabling developed to fully express the runtime characteristics of their application to management systems and where their workloads should execute based on performance, hardware, and regulatory needs. 
+To support Kubernetes-based environments, the Application Policy model is offered as a CRD named ‘RuntimePolicy’. To avoid naming conflicts, the CRD is grouped under the ‘enact.eu’ group. This provides a structured way to define detailed operational and resource requirements for applications deployed in a Kubernetes environment, ranging from specific CPU features, GPU models, and network characteristics such as bandwidth and latency, to the placement of data storage volumes. Moreover, security parameters, privacy considerations (such as the nature of data), energy consumption, and required software environments are also supported, enabling developers to fully express the runtime characteristics of their application to management systems and where their workloads should execute based on performance, hardware, and regulatory needs.
 
 ## Project Status
 
-**Project status: beta**
 name: `runtimepolicies.enact.eu`  
 Current CRD API version: `v1alpha1`
 
 The Application Policy Model Validator is under active development as part of the ENACT platform. While the core validation functionality is stable and fully operational, the operator is still undergoing integration testing across diverse Kubernetes environments.
 
 ## Deployment
- 
-## Install the operator into the 'enact' namespace and wait for the deployment to complete
+
+### Install the operator into the 'enact' namespace and wait for the deployment to complete
 ```bash
 cd application-policy-model-validator
 helm install runtimepolicy-enact-eu ./chart/ \
@@ -25,15 +21,15 @@ helm install runtimepolicy-enact-eu ./chart/ \
     --create-namespace \
     --wait
 ```
-## Apply a sample RuntimePolicy
+### Apply a sample RuntimePolicy
 ```bash
 kubectl apply -f chart/test-policy.yaml
 ```
-## Check if the validation succeeded or failed
+### Check if the validation succeeded or failed
 ```bash
 kubectl logs -n enact deployment/runtimepolicy-enact-eu
 ```
-## Delete a RuntimePolicy 
+### Delete a RuntimePolicy 
 ```bash
 kubectl delete -f runtimepolicy-name.yaml
 ```
