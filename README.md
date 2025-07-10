@@ -1,5 +1,5 @@
-#  Application Runtime Operator (Kopf-based)
-## What is Application Runtime Operator?
+##  Application Runtime Operator (Kopf-based)
+## What is an Application Runtime Operator?
 The Application Policy Model Validator is a Kubernetes operator developed as part of the ENACT project to ensure the correctness and compliance of RuntimePolicy custom resources, which describe how distributed applications should operate across cloud and edge infrastructures.
 These policies include parameters for performance, network, storage, energy, and execution environments.
 
@@ -16,13 +16,13 @@ This operator is designed to validate **ApplicationRuntime** resources in a Kube
 
 ## Deployment
 
-# Add the repository
+## Add the repository
 ```bash
 git clone https://gitlab.ithaca.ece.uowm.gr/enact/application-policy-model-validator.git
 or using ssh
 git clone git@gitlab.ithaca.ece.uowm.gr:enact/application-policy-model-validator.git
 ``` 
-# Install the operator into the 'enact' namespace and wait for the deployment to complete
+## Install the operator into the 'enact' namespace and wait for the deployment to complete
 ```bash
 cd application-policy-model-validator
 helm install runtimepolicy-enact-eu ./chart/ \
@@ -30,15 +30,15 @@ helm install runtimepolicy-enact-eu ./chart/ \
     --create-namespace \
     --wait
 ```
-# Apply a sample RuntimePolicy
+## Apply a sample RuntimePolicy
 ```bash
 kubectl apply -f chart/test-policy.yaml
 ```
-# Check if the validation succeeded or failed
+## Check if the validation succeeded or failed
 ```bash
 kubectl logs -n enact deployment/runtimepolicy-enact-eu
 ```
-# Delete a RuntimePolicy 
+## Delete a RuntimePolicy 
 ```bash
 kubectl delete -f runtimepolicy-name.yaml
 ```
