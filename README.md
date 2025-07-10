@@ -3,7 +3,7 @@
 
 The Application Policy Model Validator is a Kubernetes operator developed as part of the ENACT project to ensure the correctness and compliance of RuntimePolicy custom resources, which describe how distributed applications should operate across cloud and edge infrastructures. These policies include parameters such as compute, network, storage, energy characteristics of distributed applications
 The operator monitors the cluster for newly registered RuntimePolicy objects and notifies other components and services for updates. It provides an API for other services to request policies related to distributed applications
-The application runtime operator is built using the Kopf python framework [Kopf]](https://kopf.readthedocs.io/en/latest/) and is distrbiuted as a Helm chart.
+The application runtime operator is built using the Kopf python framework [Kopf](https://kopf.readthedocs.io/en/latest/) and is distrbiuted as a Helm chart.
 As part of ENACT’s ecosystem, the validator ensures alignment between developer-defined application needs and runtime deployment contexts. It enables both proactive validation of policies and reactive enforcement mechanisms, supporting the adaptive and secure execution of distributed applications across the cloud continuum.
 
 ## RuntimePolicy CRD
