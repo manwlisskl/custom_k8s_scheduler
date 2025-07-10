@@ -1,27 +1,25 @@
 ##  Application Runtime Operator (Kopf-based)
 ## What is an Application Runtime Operator?
-The Application Policy Model Validator is a Kubernetes operator developed as part of the ENACT project to ensure the correctness and compliance of RuntimePolicy custom resources, which describe how distributed applications should operate across cloud and edge infrastructures.
-These policies include parameters for performance, network, storage, energy, and execution environments.
-
-The validator continuously monitors and validates RuntimePolicy objects to ensure syntactic and semantic correctness. As a result, this prevents misconfigurations that could disrupt orchestration.
-
-Built using the Kopf framework, the operator implements a loop that detects and handles changes to policy objects in real-time. It supports policy-driven orchestration aligned with ENACT’s platform requirements. It is deployable across heterogeneous Kubernetes environments.
-
+The Application Policy Model Validator is a Kubernetes operator developed as part of the ENACT project to ensure the correctness and compliance of RuntimePolicy custom resources, which describe how distributed applications should operate across cloud and edge infrastructures. These policies include parameters such as compute, network, storage, energy characteristics of distributed applications
+The operator monitors the cluster for newly registered RuntimePolicy objects and notifies other components and services for updates. It provides an API for other services to request policies related to distributed applications
+The application runtime operator is built using the Kopf python framework [Kopf]](https://kopf.readthedocs.io/en/latest/) and is distrbiuted as a Helm chart.
 As part of ENACT’s ecosystem, the validator ensures alignment between developer-defined application needs and runtime deployment contexts. It enables both proactive validation of policies and reactive enforcement mechanisms, supporting the adaptive and secure execution of distributed applications across the cloud continuum.
-
-This operator is designed to validate **ApplicationRuntime** resources in a Kubernetes cluster, ensuring they conform to strict schema and format rules. The operator is implemented using [Kopf (Kubernetes Operator Pythonic Framework)](https://kopf.readthedocs.io/en/stable/)
-
 ---
 
+## RuntimePolicy CRD
+
+To support Kubernetes-based environments, the Application Policy model is offered as a CRD named ‘RuntimePolicy’. To avoid naming conflicts the CRD is grouped under the ‘enact.eu’ group. This provides a structured way to define detailed operational and resource requirements for applications deployed in a Kubernetes environment, ranging from specific CPU features, GPU models, and network characteristics such as bandwidth and latency, placement of data storage volumes. Moreover, security parameters, privacy considerations (such as the nature of data), energy consumption, and required software environments are also supported enabling developed to fully express the runtime characteristics of their application to management systems and where their workloads should execute based on performance, hardware, and regulatory needs. 
+
+## Project Status
+
+**Project status: beta**
+
+Current CRD API version: `enact.eu/v1`
+
+The Application Policy Model Validator is under active development as part of the ENACT platform. While the core validation functionality is stable and fully operational, the operator is still undergoing integration testing across diverse Kubernetes environments.
 
 ## Deployment
-
-## Add the repository
-```bash
-git clone https://gitlab.ithaca.ece.uowm.gr/enact/application-policy-model-validator.git
-or using ssh
-git clone git@gitlab.ithaca.ece.uowm.gr:enact/application-policy-model-validator.git
-``` 
+ 
 ## Install the operator into the 'enact' namespace and wait for the deployment to complete
 ```bash
 cd application-policy-model-validator
@@ -47,40 +45,16 @@ kubectl delete -f runtimepolicy-name.yaml
 
 The Application Policy Model Validator currently supports the following features:
 
-- Supports Kubernetes 1.20+.
-- Continuously monitors `RuntimePolicy` custom resources for creation and updates.
+- Supports Kubernetes 1.29+.
 - Validates policies against a defined recursive schema with strict field rules.
-- Does not validate misconfigured or incomplete runtime policies.
 - Enables declarative specification of runtime requirements for applications, including performance, energy, networking, and security.
-- Exposes a RESTful API for manual policy validation (`/check`), health monitoring (`/healthz`), and log access (`/logs`).
+- Exposes a RESTful API for manual policy validation (`/check`), health monitoring (`/healthz`), log access (`/logs`), and a list of policies matching a deployment's label (`/deployments/<namespace>/<deployment>/policies?summary=true`).
 - Logs validation attempts with detailed schema violation information.
-- Integrates seamlessly with ENACT's platform for policy-driven orchestration of hyper-distributed applications.
 
-## Project Status
-
-**Project status: beta**
-
-Current CRD API version: `enact.eu/v1`
-
-The Application Policy Model Validator is under active development as part of the ENACT platform. While the core validation functionality is stable and fully operational, the operator is still undergoing integration testing across diverse Kubernetes environments.
-
-## Prerequisites
-
-- **Kubernetes ≥ 1.20**  
-  Required for stable support of CustomResourceDefinitions (CRDs) and controller-runtime compatibility with recent Python-based operators.
-
-- **Python 3.8+**  
-  Required for local development or testing the operator outside Kubernetes (e.g., for validating YAML via the Flask API).
-
-- **Helm 3+**  
-  Required for deploying the operator using the provided Helm chart.
-
-- **Docker**  
-  Required to build and package the operator container if not using pre-built images.
 
 ## Architecture
 
-The operator follows a lightweight architecture using the [Kopf](https://kopf.readthedocs.io/en/latest/) Python framework:
+The operator follows a lightweight architecture:
 
 - Watches for `RuntimePolicy` resource `create` and `update` events
 - Validates incoming objects using the `validator.py` module
@@ -108,42 +82,12 @@ The operator follows a lightweight architecture using the [Kopf](https://kopf.re
                    │ Validate         │ Update/Modify CRDs
                    ▼                  ▲
          ┌──────────────────┐         │
-         │ Application      │◄────────┘
-         │ Policy CRD       │
+         │  RuntimePolicy   │◄────────┘
+         │                  │
          └──────────────────┘
-                         ▲
-                         │
-                  Write / Validate runtime policies
-                         │
-                ┌───────────────────┐
-                │    Developer      │
-                └───────────────────┘
+
 
 ``` 
-## Project Layout
-
-| File/Directory        | Description                                                       |
-|-----------------------|-------------------------------------------------------------------|
-| `main.py`             | Entry point: Kopf-based operator logic for resource watching      |
-| `validator.py`        | Schema-based validator for RuntimePolicy CRD                      |
-| `requirements.txt`    | Python dependencies                                               |
-| `Dockerfile`          | Builds the operator container                                     |
-| `chart/`              | Helm charts               |
-| `chart/runtimepolicies.yaml` | Defines the CRD for RuntimePolicy resources             |
-| `chart/test-policy.yaml`     | Example policy to validate                             |
-| `.gitlab-ci.yml`      | CI pipeline definition for GitLab      
-## RuntimePolicy CRD
-
-To support Kubernetes-based environments, the Application Policy model is offered as a CRD named ‘RuntimePolicy’. To avoid naming conflicts the CRD is grouped under the ‘enact.eu’ group. This provides a structured way to define detailed operational and resource requirements for applications deployed in a Kubernetes environment, ranging from specific CPU features, GPU models, and network characteristics such as bandwidth and latency, placement of data storage volumes. Moreover, security parameters, privacy considerations (such as the nature of data), energy consumption, and required software environments are also supported enabling developed to fully express the runtime characteristics of their application to management systems and where their workloads should execute based on performance, hardware, and regulatory needs. 
-
-## API Endpoints
-
-| Endpoint                                                      | Method | Description                                                     |
-|---------------------------------------------------------------|--------|-----------------------------------------------------------------|
-| `/check`                                                      | POST   | Submit a policy JSON for validation                             |
-| `/healthz`                                                    | GET    | Liveness and readiness probe                                    |
-| `/logs`                                                       | GET    | Returns recent validation logs                                  |
-| `/deployments/<namespace>/<deployment>/policies?summary=true` | GET    | Lists policies matching a deployment’s labels (optional summary) |
 
 ## Uninstall
 
@@ -152,7 +96,3 @@ To remove the operator from the cluster:
 ```bash
 helm uninstall runtimepolicy-enact-eu --namespace enact
 ```
-## References
-
-- [ENACT GitLab Repository](https://gitlab.eclipse.org/eclipse-research-labs/enact-project)
-- [Kopf Python Operator Framework](https://kopf.readthedocs.io/en/latest/)
