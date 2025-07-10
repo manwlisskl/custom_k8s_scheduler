@@ -1,6 +1,5 @@
-﻿aiohttp
+aiohttp
 kopf
 pyyaml
 kubernetes
 flask
-
