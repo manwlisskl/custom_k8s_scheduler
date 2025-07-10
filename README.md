@@ -45,7 +45,7 @@ The Application Policy Model Validator currently supports the following features
 - Supports Kubernetes 1.29+.
 - Validates policies against a defined recursive schema with strict field rules.
 - Enables declarative specification of runtime requirements for applications, including performance, energy, networking, and security.
-- Exposes a RESTful API for manual policy validation (`/check`), health monitoring (`/healthz`), log access (`/logs`), and a list of policies matching a deployment's label (`/deployments/<namespace>/<deployment>/policies?summary=true`).
+- Exposes a RESTful API for health monitoring (`/healthz`), log access (`/logs`), and a list of policies matching a deployment's label (`/deployments/<namespace>/<deployment>/policies?summary=true`).
 - Logs validation attempts with detailed schema violation information.
 
 
