@@ -38,7 +38,7 @@ SCHEMA = {
                         }}
             },
             'ram': {'required': True, 'type': 'dict', 'schema': {
-                    'capacity': {'required': True, 'type': 'string', 'regex': r'\b\d+(\.\d+)?Gi\b'},
+                    'capacity': {'required': True, 'type': 'string', 'regex': r'\b\d+(\.\d+)?GB\b'},
                     'timings': {'required': True, 'type': 'string', 'regex': r'\b\d+(\.\d+)?Mhz\b'},
                     }
                     }}
