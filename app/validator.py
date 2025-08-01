@@ -64,7 +64,7 @@ SCHEMA = {
             'legal_frameworks': {'type': 'list', 'required': True, 'schema': {'type': 'string'}}
         }},
         'energy': {'required': True, 'type': 'dict', 'schema': {
-            'consumption': {'required': True, 'type': 'string', 'regex': r'\b\d+(\.\d+)?KW\b'},
+            'consumption': {'required': True, 'type': 'string', 'regex': r'\b\d+(\.\d+)?K?W\b'},
             'green_energy_mix': {'required': True, 'type': 'number', 'min': 0.0, 'max': 1.0}
         }},
         'technical_details': {'required': True, 'type': 'dict', 'schema': {
