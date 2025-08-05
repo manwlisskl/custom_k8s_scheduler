@@ -38,7 +38,7 @@ SCHEMA = {
                         }}
             },
             'ram': {'required': True, 'type': 'dict', 'schema': {
-                    'capacity': {'required': True, 'type': 'string', 'regex': r'\b\d+(\.\d+)?GB\b'},
+                    'capacity': {'required': True, 'type': 'string', 'regex': r'\b\d+(\.\d+)?Gi\b'},
                     'timings': {'required': True, 'type': 'string', 'regex': r'\b\d+(\.\d+)?Mhz\b'},
                     }
                     }}
@@ -83,7 +83,7 @@ SCHEMA = {
 def get_hint_for_pattern(pattern: str) -> str:
     hints = {
         r"\b\d+(\.\d+)?Gbps/\d+(\.\d+)?Gbps\b": "Expected format like '1Gbps/10Gbps'",
-        r"\b\d+(\.\d+)?Gi\b": "Expected format like '4Gi'",
+        r"\b\d+(\.\d+)?GB\b": "Expected format like '4GB'",
         r"\b\d+(\.\d+)?TB\b": "Expected format like '1.5TB'",
         r"\b\d+(\.\d+)?Mhz\b": "Expected format like '3200Mhz'",
         r"\b\d+(\.\d+)?ms\b": "Expected format like '5ms'",
