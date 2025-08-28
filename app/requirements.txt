@@ -2,4 +2,6 @@ aiohttp
 kopf
 pyyaml
 kubernetes
-flask
+# flask
+fastapi
+uvicorn
