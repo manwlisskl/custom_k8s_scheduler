@@ -10,7 +10,7 @@ import time
 from fastapi import FastAPI, HTTPException, Request, Depends, Query
 import uvicorn
 from validator import validate_runtime_spec, validate_structure, SCHEMA
-from collections import defaultdict
+from collections import defaultdict, deque
 from threading import Lock
 import json
 
@@ -23,8 +23,9 @@ handler.setFormatter(formatter)
 logger.addHandler(handler)
 
 # === Thread-safe log storage ===
+LOG_LIMIT = 15  # <--- Set your desired limit here
 validation_summary = {}
-validation_log_map = defaultdict(list)
+validation_log_map = defaultdict(lambda: deque(maxlen=LOG_LIMIT))
 log_lock = Lock()
 
 # === FastAPI App Setup ===
@@ -37,23 +38,49 @@ def k8s_get(path: str, token: str, ca: str, timeout: int = 5):
 
 
 def log_policy_result(name, messages, status, patch):
+    """
+    Logs the validation result, adds messages to the in-memory deque,
+    and reports whether old logs were rotated out.
+    """
     with log_lock:
         validation_summary[name] = status
 
-        # Avoid appending duplicate messages
-        existing_messages = set(validation_log_map.get(name, []))
-        new_messages = [msg for msg in messages if msg not in existing_messages]
-        validation_log_map[name].extend(new_messages)
+        # Get the specific deque for this policy
+        log_deque = validation_log_map[name]
+        
+        # --- Start of new logic ---
+        initial_len = len(log_deque)
+        num_to_add = len(messages)
 
-        # Update status
+        # Add the new messages; the deque handles rotation automatically
+        log_deque.extend(messages)
+        
+        final_len = len(log_deque)
+
+        # Calculate how many logs were dropped and create a status message
+        num_deleted = (initial_len + num_to_add) - final_len
+        
+        if num_deleted > 0:
+            # This message is added if the deque was full and old logs were dropped
+            status_message = f"[SYSTEM] Added {num_to_add} log(s) and removed {num_deleted} oldest log(s) to stay within the {LOG_LIMIT} limit."
+        else:
+            # This message is added if there was still space
+            space_left = LOG_LIMIT - final_len
+            status_message = f"[SYSTEM] Added {num_to_add} log(s). No logs were deleted. {space_left} log slots remaining."
+        
+        # Add the status message itself to the deque
+        log_deque.append(status_message)
+        # --- End of new logic ---
+
+        # Update the policy status in Kubernetes
         patch.status['validation'] = status
 
-        # Log just this policy's messages
+        # Log the new messages and the system status to the operator's main log
         logger.info(f"=== Validation Report for '{name}' ({status}) ===")
-        for line in new_messages:
+        for line in messages:
             logger.info(f"  {line}")
+        logger.info(f"  {status_message}") # Also print the system message
         logger.info("==============================================")
-
 
 @app.get('/deployments/{namespace}/{deployment}/policies')
 def get_policies_for_deployment(
