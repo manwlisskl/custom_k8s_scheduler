@@ -1,91 +1,135 @@
-##  Application Runtime Operator (Kopf-based)
-The Application Policy Model Validator is a Kubernetes operator developed as part of the ENACT project to ensure the correctness and compliance of RuntimePolicy custom resources, which describe how distributed applications should operate across cloud and edge infrastructures. These policies include parameters such as compute, network, storage, and energy characteristics of distributed applications. The operator monitors the cluster for newly registered RuntimePolicy objects and notifies other components and services of updates. It provides an API for other services to request policies related to distributed applications. The application runtime operator is built using the [Kopf](https://kopf.readthedocs.io/en/latest/) Python framework and is distributed as a Helm chart. As part of ENACT’s ecosystem, the validator ensures alignment between developer-defined application needs and runtime deployment contexts. It enables both proactive validation of policies and reactive enforcement mechanisms, supporting the adaptive and secure execution of distributed applications across the cloud continuum.
+# application-policy-model-validator
+// TODO(user): Add simple overview of use/purpose
 
-## RuntimePolicy CRD
-To support Kubernetes-based environments, the Application Policy model is offered as a CRD named ‘RuntimePolicy’. To avoid naming conflicts, the CRD is grouped under the ‘enact.eu’ group. This provides a structured way to define detailed operational and resource requirements for applications deployed in a Kubernetes environment, ranging from specific CPU features, GPU models, and network characteristics such as bandwidth and latency, to the placement of data storage volumes. Moreover, security parameters, privacy considerations (such as the nature of data), energy consumption, and required software environments are also supported, enabling developers to fully express the runtime characteristics of their application to management systems and where their workloads should execute based on performance, hardware, and regulatory needs.
+## Description
+// TODO(user): An in-depth paragraph about your project and overview of use
 
-## Project Status
+## Getting Started
 
-name: `runtimepolicies.enact.eu`  
-Current CRD API version: `v1alpha1`
+### Prerequisites
+- go version v1.24.0+
+- docker version 17.03+.
+- kubectl version v1.11.3+.
+- Access to a Kubernetes v1.11.3+ cluster.
 
-The Application Policy Model Validator is under active development as part of the ENACT platform. While the core validation functionality is stable and fully operational, the operator is still undergoing integration testing across diverse Kubernetes environments.
+### To Deploy on the cluster
+**Build and push your image to the location specified by `IMG`:**
 
-## Deployment
-
-### Install the operator into the 'enact' namespace and wait for the deployment to complete
-```bash
-cd application-policy-model-validator
-helm install runtimepolicy-enact-eu ./chart/ \
-    --namespace enact \
-    --create-namespace \
-    --wait
-```
-### Apply a sample RuntimePolicy
-```bash
-kubectl apply -f chart/test-policy.yaml
-```
-### Check if the validation succeeded or failed
-```bash
-kubectl logs -n enact deployment/runtimepolicy-enact-eu
-```
-### Delete a RuntimePolicy 
-```bash
-kubectl delete -f runtimepolicy-name.yaml
+```sh
+make docker-build docker-push IMG=<some-registry>/application-policy-model-validator:tag
 ```
 
-## Features
+**NOTE:** This image ought to be published in the personal registry you specified.
+And it is required to have access to pull the image from the working environment.
+Make sure you have the proper permission to the registry if the above commands don’t work.
 
-The Application Policy Model Validator currently supports the following features:
+**Install the CRDs into the cluster:**
 
-- Supports Kubernetes 1.29+.
-- Validates policies against a defined recursive schema with strict field rules.
-- Enables declarative specification of runtime requirements for applications, including performance, energy, networking, and security.
-- Exposes a RESTful API for health monitoring (`/healthz`), log access (`/logs`), and a list of policies matching a deployment's label (`/deployments/<namespace>/<deployment>/policies?summary=true`).
-- Logs validation attempts with detailed schema violation information.
-
-
-## Architecture
-
-The operator follows a lightweight architecture:
-
-- Watches for `RuntimePolicy` resource `create` and `update` events
-- Validates incoming objects using the `validator.py` module
-- Logs results and exposes a Flask REST API with endpoints for manual checks
-- Packaged as a Docker container and deployed via Helm
-
-```plaintext
-                     ┌────────────────────────────┐
-                     │  Applications / Services   │
-                     └────────────┬───────────────┘
-                                  │
-                                  │ Request runtime policies
-                                  ▼
-                   ┌───────────────────────────────┐
-                   │ Application Policy Model      │
-                   │         Operator              │
-                   └────┬──────────────┬────────────┘
-                        │              │
-            Tracking    │              │  Change events
-                        ▼              ▼
-              ┌────────────────────────────────┐
-              │     Kubernetes API Server      │
-              └────┬──────────────────┬────────┘
-                   │                  │
-                   │ Validate         │ Update/Modify CRDs
-                   ▼                  ▲
-         ┌──────────────────┐         │
-         │  RuntimePolicy   │◄────────┘
-         │                  │
-         └──────────────────┘
-
-
-``` 
-
-## Uninstall
-
-To remove the operator from the cluster:
-
-```bash
-helm uninstall runtimepolicy-enact-eu --namespace enact
+```sh
+make install
 ```
+
+**Deploy the Manager to the cluster with the image specified by `IMG`:**
+
+```sh
+make deploy IMG=<some-registry>/application-policy-model-validator:tag
+```
+
+> **NOTE**: If you encounter RBAC errors, you may need to grant yourself cluster-admin
+privileges or be logged in as admin.
+
+**Create instances of your solution**
+You can apply the samples (examples) from the config/sample:
+
+```sh
+kubectl apply -k config/samples/
+```
+
+>**NOTE**: Ensure that the samples has default values to test it out.
+
+### To Uninstall
+**Delete the instances (CRs) from the cluster:**
+
+```sh
+kubectl delete -k config/samples/
+```
+
+**Delete the APIs(CRDs) from the cluster:**
+
+```sh
+make uninstall
+```
+
+**UnDeploy the controller from the cluster:**
+
+```sh
+make undeploy
+```
+
+## Project Distribution
+
+Following the options to release and provide this solution to the users.
+
+### By providing a bundle with all YAML files
+
+1. Build the installer for the image built and published in the registry:
+
+```sh
+make build-installer IMG=<some-registry>/application-policy-model-validator:tag
+```
+
+**NOTE:** The makefile target mentioned above generates an 'install.yaml'
+file in the dist directory. This file contains all the resources built
+with Kustomize, which are necessary to install this project without its
+dependencies.
+
+2. Using the installer
+
+Users can just run 'kubectl apply -f <URL for YAML BUNDLE>' to install
+the project, i.e.:
+
+```sh
+kubectl apply -f https://raw.githubusercontent.com/<org>/application-policy-model-validator/<tag or branch>/dist/install.yaml
+```
+
+### By providing a Helm Chart
+
+1. Build the chart using the optional helm plugin
+
+```sh
+kubebuilder edit --plugins=helm/v1-alpha
+```
+
+2. See that a chart was generated under 'dist/chart', and users
+can obtain this solution from there.
+
+**NOTE:** If you change the project, you need to update the Helm Chart
+using the same command above to sync the latest changes. Furthermore,
+if you create webhooks, you need to use the above command with
+the '--force' flag and manually ensure that any custom configuration
+previously added to 'dist/chart/values.yaml' or 'dist/chart/manager/manager.yaml'
+is manually re-applied afterwards.
+
+## Contributing
+// TODO(user): Add detailed information on how you would like others to contribute to this project
+
+**NOTE:** Run `make help` for more information on all potential `make` targets
+
+More information can be found via the [Kubebuilder Documentation](https://book.kubebuilder.io/introduction.html)
+
+## License
+
+Copyright 2025.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+

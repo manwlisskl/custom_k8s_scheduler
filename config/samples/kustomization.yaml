@@ -1,0 +1,4 @@
+## Append samples of your project ##
+resources:
+- enact.eu_v1alpha1_runtimepolicy.yaml
+# +kubebuilder:scaffold:manifestskustomizesamples

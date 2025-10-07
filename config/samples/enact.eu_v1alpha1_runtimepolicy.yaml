@@ -1,0 +1,9 @@
+apiVersion: enact.eu.enact.runtime.policies/v1alpha1
+kind: RuntimePolicy
+metadata:
+  labels:
+    app.kubernetes.io/name: application-policy-model-validator
+    app.kubernetes.io/managed-by: kustomize
+  name: runtimepolicy-sample
+spec:
+  # TODO(user): Add fields here
