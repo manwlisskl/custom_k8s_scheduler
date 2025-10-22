@@ -37,16 +37,121 @@ spec:
           metadata:
             type: object
           spec:
-            description: spec defines the desired state of RuntimePolicy
+            description: RuntimePolicySpec defines the desired state of RuntimePolicy
             properties:
-              foo:
+              availability:
+                description: Constraints
+                properties:
+                  minClusterAvailability:
+                    description: Cluster availability minimum [0..1]
+                    format: int32
+                    type: integer
+                  requireReady:
+                    description: Require NodeReady == True
+                    type: boolean
+                type: object
+              greenEnergy:
+                properties:
+                  minPercent:
+                    description: Minimum renewable share percent [0..100]
+                    format: int64
+                    type: integer
+                  mode:
+                    enum:
+                    - Hard
+                    - Soft
+                    type: string
+                type: object
+              latency:
+                properties:
+                  maxAvgMs:
+                    description: Max average RTT in ms from an anchor to the node
+                      (implementation-defined anchor).
+                    format: int64
+                    type: integer
+                  mode:
+                    enum:
+                    - Hard
+                    - Soft
+                    type: string
+                type: object
+              latencyAnchor:
+                description: Source used to compute latency (impl-defined; e.g., service/pod/ip)
+                type: string
+              location:
+                properties:
+                  mode:
+                    enum:
+                    - Hard
+                    - Soft
+                    type: string
+                  regions:
+                    description: Match any of these regions/zones (standard topology
+                      labels) if provided.
+                    items:
+                      type: string
+                    type: array
+                  zones:
+                    items:
+                      type: string
+                    type: array
+                type: object
+              nodeSelector:
+                additionalProperties:
+                  type: string
                 description: foo is an example field of RuntimePolicy. Edit runtimepolicy_types.go
                   to remove/update
+                type: object
+              tiebreaker:
+                description: Tie-breaker when multiple nodes pass hard constraints.
+                enum:
+                - lowest-latency
+                - highest-green
+                - random
                 type: string
             type: object
           status:
-            description: status defines the observed state of RuntimePolicy
+            description: RuntimePolicyStatus defines the observed state of RuntimePolicy.
             properties:
+              candidates:
+                description: Candidates considered (you may trim to top N to keep
+                  status small)
+                items:
+                  properties:
+                    avgLatencyMs:
+                      format: int64
+                      type: integer
+                    greenPercent:
+                      format: int64
+                      type: integer
+                    name:
+                      type: string
+                    ready:
+                      type: boolean
+                    region:
+                      type: string
+                    zone:
+                      type: string
+                  required:
+                  - name
+                  - ready
+                  type: object
+                type: array
+              chosenCluster:
+                type: string
+              chosenNode:
+                description: Final decision (node name; add cluster if you later go
+                  multi-cluster)
+                type: string
+              cluster:
+                description: Snapshot of cluster-level metrics used in the decision
+                properties:
+                  availability:
+                    format: int32
+                    type: integer
+                required:
+                - availability
+                type: object
               conditions:
                 description: |-
                   conditions represent the current state of the RuntimePolicy resource.
@@ -116,6 +221,9 @@ spec:
                 x-kubernetes-list-map-keys:
                 - type
                 x-kubernetes-list-type: map
+              reason:
+                description: Human readable explanation
+                type: string
             type: object
         required:
         - spec

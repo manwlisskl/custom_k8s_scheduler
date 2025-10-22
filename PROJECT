@@ -6,6 +6,8 @@ cliVersion: 4.9.0
 domain: enact.runtime.policies
 layout:
 - go.kubebuilder.io/v4
+plugins:
+  helm.kubebuilder.io/v1-alpha: {}
 projectName: application-policy-model-validator
 repo: gitlab.ithaca.ece.uowm.gr/enact/application-policy-model-validator
 resources:
