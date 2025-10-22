@@ -1,20 +1,21 @@
-// controllers/metrics_provider.go
 package controller
 
-import (
-	"context"
-)
+import "context"
 
 // MetricsProvider abstracts how we fetch dynamic metrics.
 type MetricsProvider interface {
-	// Average latency in ms from an anchor to the node (may be nil if unknown).
-	NodeLatencyMs(ctx context.Context, nodeName, anchor string) (*int64, error)
-	// Green energy percentage [0..100] (may be nil if unknown).
-	NodeGreenPercent(ctx context.Context, nodeName string) (*int64, error)
+	NodeLatencyMs(ctx context.Context, nodeName, anchor string) (*int64, error) // ms
+	NodeGreenPercent(ctx context.Context, nodeName string) (*int64, error)      // 0..100
 }
 
-// NoopMetrics is a safe default that returns no dynamic metrics.
+// NoopMetrics returns no dynamic metrics.
 type NoopMetrics struct{}
 
 func (NoopMetrics) NodeLatencyMs(context.Context, string, string) (*int64, error) { return nil, nil }
 func (NoopMetrics) NodeGreenPercent(context.Context, string) (*int64, error)      { return nil, nil }
+
+// TimeAvailabilityProvider adds time-window availability as ratio (0..1).
+type TimeAvailabilityProvider interface {
+	ClusterAvailability(ctx context.Context) (*float64, error)
+	NodeAvailability(ctx context.Context, nodeName string) (*float64, error)
+}

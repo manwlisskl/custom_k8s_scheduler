@@ -1,4 +1,3 @@
-// controllers/metrics_prometheus.go
 package controller
 
 import (
@@ -17,20 +16,22 @@ type PromMetrics struct {
 	Client  *http.Client
 	BaseURL string // e.g. http://prometheus.monitoring.svc:9090
 
-	// Kept for backward-compat: if you really want to override the latency query manually.
-	// When empty, we use the Cilium-based selector cascade below.
+	// Legacy manual override for latency; leave empty to use cilium auto-builder.
 	LatencyQueryTmpl string // e.g. avg_over_time(hubble_flow_rtt_ms{dst_node="%s"}[2m])
 
-	// Green energy query template (still string-templated by nodeName)
+	// Green energy query template (still string-templated by nodeName, returns % 0..100).
 	GreenEnergyQueryTmpl string // e.g. avg_over_time(kepler:node_renewable_energy_ratio_percent{node="%s"}[5m])
 
 	// Optional filters for cilium latency metric:
-	// PROM_LATENCY_PROTOCOL = "icmp" or "http" (optional)
-	// PROM_LATENCY_TYPE     = "node" or "endpoint" (optional)
-	// PROM_LATENCY_WINDOW   = PromQL range like "2m" (optional; default 2m)
 	LatencyProtocol string
 	LatencyType     string
 	LatencyWindow   string
+
+	AvailabilityWindow string
+
+	// NOTE: these must yield ratios 0..1
+	NodeAvailQueryTmpl    string // default: avg_over_time(up{job="kubelet", node="%s"}[7d])
+	ClusterAvailQueryTmpl string // default: avg(avg_over_time(up{job="kubelet"}[7d]))
 }
 
 func NewPromMetricsFromEnv() *PromMetrics {
@@ -41,13 +42,53 @@ func NewPromMetricsFromEnv() *PromMetrics {
 	return &PromMetrics{
 		Client:               &http.Client{Timeout: 5 * time.Second},
 		BaseURL:              base,
-		LatencyQueryTmpl:     getenvDefault("PROM_LATENCY_QUERY", ``), // leave empty to use cilium auto-builder
+		LatencyQueryTmpl:     getenvDefault("PROM_LATENCY_QUERY", ``),
 		GreenEnergyQueryTmpl: getenvDefault("PROM_GREEN_QUERY", `avg_over_time(kepler:node_renewable_energy_ratio_percent{node="%s"}[5m])`),
 
-		LatencyProtocol: getenvDefault("PROM_LATENCY_PROTOCOL", ""),
-		LatencyType:     getenvDefault("PROM_LATENCY_TYPE", ""),
-		LatencyWindow:   getenvDefault("PROM_LATENCY_WINDOW", "2m"),
+		LatencyProtocol:    getenvDefault("PROM_LATENCY_PROTOCOL", ""),
+		LatencyType:        getenvDefault("PROM_LATENCY_TYPE", ""),
+		LatencyWindow:      getenvDefault("PROM_LATENCY_WINDOW", "2m"),
+		AvailabilityWindow: getenvDefault("PROM_AVAIL_WINDOW", "7d"),
+
+		// IMPORTANT: make availability queries return 0..1 ratios, not percents.
+		NodeAvailQueryTmpl:    getenvDefault("PROM_NODE_AVAIL_QUERY", `avg_over_time(up{job="kubelet", node="%s"}[7d])`),
+		ClusterAvailQueryTmpl: getenvDefault("PROM_CLUSTER_AVAIL_QUERY", `avg(avg_over_time(up{job="kubelet"}[7d]))`),
 	}
+}
+
+// ClusterAvailability returns a ratio (0..1).
+func (p *PromMetrics) ClusterAvailability(ctx context.Context) (*float64, error) {
+	if p == nil || p.BaseURL == "" {
+		return nil, nil
+	}
+
+	var q string
+	if s := strings.TrimSpace(p.ClusterAvailQueryTmpl); s != "" {
+		q = s // expected to yield 0..1
+	} else {
+		// Fallback to time-windowed Ready-based availability (ratio 0..1)
+		win := strings.TrimSpace(p.AvailabilityWindow)
+		if win == "" {
+			win = "7d"
+		}
+		q = fmt.Sprintf(
+			`avg( avg_over_time( (kube_node_status_condition{condition="Ready",status="true"} == 1)[%s] ) )`,
+			win,
+		)
+	}
+
+	f, err := p.queryScalar(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	// clamp to [0,1]
+	if f < 0 {
+		f = 0
+	}
+	if f > 1 {
+		f = 1
+	}
+	return &f, nil
 }
 
 func getenvDefault(k, def string) string {
@@ -58,10 +99,6 @@ func getenvDefault(k, def string) string {
 }
 
 // NodeLatencyMs returns avg latency (ms) towards the given Kubernetes node.
-// Priority:
-//  1. If LatencyQueryTmpl is non-empty, use it as a legacy/manual template (fmt.Sprintf with nodeName).
-//  2. Otherwise, build PromQL over cilium_node_connectivity_latency_seconds with a selector cascade:
-//     {target_node_name="<node>", [source_node_name="<anchor>"], [protocol], [type]} and progressively relax.
 func (p *PromMetrics) NodeLatencyMs(ctx context.Context, nodeName, anchor string) (*int64, error) {
 	if p == nil || p.BaseURL == "" {
 		return nil, nil
@@ -109,12 +146,9 @@ func (p *PromMetrics) NodeLatencyMs(ctx context.Context, nodeName, anchor string
 	return nil, nil
 }
 
-// helper to build label selector for PromQL
 func (p *PromMetrics) buildLabelSelector(nodeName, anchor string, useProtocol, useType, useAnchor bool) string {
-	// Required selector: target_node_name="<k8s-node-name>"
 	parts := []string{fmt.Sprintf(`target_node_name="%s"`, nodeName)}
 	if useAnchor && strings.TrimSpace(anchor) != "" {
-		// anchor = source node name you want to measure FROM (optional)
 		parts = append(parts, fmt.Sprintf(`source_node_name="%s"`, anchor))
 	}
 	if useProtocol && strings.TrimSpace(p.LatencyProtocol) != "" {
@@ -130,7 +164,6 @@ func (p *PromMetrics) NodeGreenPercent(ctx context.Context, nodeName string) (*i
 	if p == nil || p.BaseURL == "" {
 		return nil, nil
 	}
-	// If no template configured, treat as unsupported and return unknown.
 	if strings.TrimSpace(p.GreenEnergyQueryTmpl) == "" {
 		return nil, nil
 	}
@@ -141,8 +174,28 @@ func (p *PromMetrics) NodeGreenPercent(ctx context.Context, nodeName string) (*i
 		// No data? Return unknown, no error.
 		return nil, nil
 	}
-	v := int64(f + 0.5)
+	v := int64(f + 0.5) // still a percent 0..100
 	return &v, nil
+}
+
+// NodeAvailability returns ratio (0..1)
+func (p *PromMetrics) NodeAvailability(ctx context.Context, nodeName string) (*float64, error) {
+	if p == nil || p.BaseURL == "" || strings.TrimSpace(p.NodeAvailQueryTmpl) == "" {
+		return nil, nil
+	}
+	q := fmt.Sprintf(p.NodeAvailQueryTmpl, nodeName) // expected 0..1
+	f, err := p.queryScalar(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	// clamp [0,1]
+	if f < 0 {
+		f = 0
+	}
+	if f > 1 {
+		f = 1
+	}
+	return &f, nil
 }
 
 func (p *PromMetrics) queryScalar(ctx context.Context, query string) (float64, error) {

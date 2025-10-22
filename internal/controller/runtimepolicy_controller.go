@@ -1,25 +1,11 @@
-/*
-Copyright 2025.
-
-Licensed under the Apache License, Version 2.0 (the "License");
-you may not use this file except in compliance with the License.
-You may obtain a copy of the License at
-
-    http://www.apache.org/licenses/LICENSE-2.0
-
-Unless required by applicable law or agreed to in writing, software
-distributed under the License is distributed on an "AS IS" BASIS,
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-See the License for the specific language governing permissions and
-limitations under the License.
-*/
-
 package controller
 
 import (
 	"context"
 	"fmt"
+	"math"
 	"sort"
+	"strconv"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -37,7 +23,6 @@ import (
 	enacteuv1alpha1 "gitlab.ithaca.ece.uowm.gr/enact/application-policy-model-validator/api/v1alpha1"
 )
 
-// RuntimePolicyReconciler reconciles a RuntimePolicy object
 type RuntimePolicyReconciler struct {
 	client.Client
 	Scheme  *runtime.Scheme
@@ -49,17 +34,6 @@ type RuntimePolicyReconciler struct {
 // +kubebuilder:rbac:groups=enact.eu.enact.runtime.policies,resources=runtimepolicies/finalizers,verbs=update
 // +kubebuilder:rbac:groups="",resources=nodes,verbs=get;list;watch
 
-// Reconcile is part of the main kubernetes reconciliation loop which aims to
-// move the current state of the cluster closer to the desired state.
-// TODO(user): Modify the Reconcile function to compare the state specified by
-// the RuntimePolicy object against the actual cluster state, and then
-// perform operations to make the cluster state reflect the state specified by
-// the user.
-//
-// For more details, check Reconcile and its Result here:
-// - https://pkg.go.dev/sigs.k8s.io/controller-runtime@v0.22.1/pkg/reconcile
-
-// isNodeReady checks if the node's Ready condition is True.
 func isNodeReady(node corev1.Node) bool {
 	for _, condition := range node.Status.Conditions {
 		if condition.Type == corev1.NodeReady {
@@ -86,8 +60,13 @@ func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 		return ctrl.Result{}, err
 	}
 
-	// 2) cluster availability (percent)
-	clusterAvailPercent := computeClusterAvailabilityPercent(&nl)
+	// 2) cluster availability (ratio 0..1)
+	clusterAvail := computeClusterAvailability(&nl) // fallback from Ready
+	if tap, ok := r.Metrics.(TimeAvailabilityProvider); ok {
+		if v, err := tap.ClusterAvailability(ctx); err == nil && v != nil {
+			clusterAvail = *v
+		}
+	}
 
 	// 3) candidates (pre-filter by NodeSelector if set)
 	cands := make([]enacteuv1alpha1.NodeMetricsSnapshot, 0, len(nl.Items))
@@ -100,27 +79,27 @@ func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 		cands = append(cands, ns)
 	}
 
-	// 4) filter by hard constraints
-	filtered := applyHard(rp.Spec, cands, clusterAvailPercent)
+	// 4) filter by hard constraints (ratio-based)
+	filtered := applyHard(rp.Spec, cands, clusterAvail)
 
-	// 5) apply soft prefs & tiebreaker
+	// 5) sort + choose
 	sortCandidates(rp.Spec, filtered)
 	chosen := ""
 	if len(filtered) > 0 {
 		chosen = filtered[0].Name
 	}
 
-	// 6) cap candidates to avoid huge statuses (optional)
+	// 6) cap candidates in status
 	const maxCandidates = 50
 	if len(filtered) > maxCandidates {
 		filtered = filtered[:maxCandidates]
 	}
 
-	// 7) update status
+	// 7) update status (cluster availability serialized as string)
 	rp.Status.Candidates = filtered
-	rp.Status.Cluster = enacteuv1alpha1.ClusterMetricsSnapshot{Availability: clusterAvailPercent}
+	rp.Status.Cluster = enacteuv1alpha1.ClusterMetricsSnapshot{Availability: formatRatioStr(clusterAvail)}
 	rp.Status.ChosenNode = chosen
-	rp.Status.Reason = decisionReason(rp.Spec, clusterAvailPercent, filtered)
+	rp.Status.Reason = decisionReason(rp.Spec, clusterAvail, filtered)
 	setAvailableCondition(&rp, chosen != "")
 
 	if err := r.Status().Update(ctx, &rp); err != nil {
@@ -128,7 +107,6 @@ func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 		return ctrl.Result{}, err
 	}
 
-	// Requeue to refresh metrics periodically
 	return ctrl.Result{RequeueAfter: 2 * time.Minute}, nil
 }
 
@@ -146,24 +124,21 @@ func (r *RuntimePolicyReconciler) nodeSnapshot(ctx context.Context, n *corev1.No
 		if g, _ := r.Metrics.NodeGreenPercent(ctx, n.Name); g != nil {
 			ns.GreenPercent = g
 		}
+		if tap, ok := r.Metrics.(TimeAvailabilityProvider); ok {
+			if p, _ := tap.NodeAvailability(ctx, n.Name); p != nil {
+				ns.Availability = formatRatioPtr(p)
+			}
+		}
+	}
+	// fallback if provider didn’t fill it (Ready → "1.0", NotReady → "0.0")
+	if ns.Availability == nil {
+		v := 1.0
+		if !ns.Ready {
+			v = 0.0
+		}
+		ns.Availability = formatRatioPtr(&v)
 	}
 	return ns
-}
-
-func computeClusterAvailabilityPercent(nl *corev1.NodeList) int32 {
-	total, ready := 0, 0
-	for i := range nl.Items {
-		if isNodeReady(nl.Items[i]) {
-			ready++
-		}
-		total++
-	}
-	if total == 0 {
-		return 0
-	}
-	// round to nearest percent
-	pct := int32((ready*100 + total/2) / total)
-	return pct
 }
 
 func matchesSelector(n *corev1.Node, sel map[string]string) bool {
@@ -181,35 +156,44 @@ func matchesSelector(n *corev1.Node, sel map[string]string) bool {
 func applyHard(
 	spec enacteuv1alpha1.RuntimePolicySpec,
 	in []enacteuv1alpha1.NodeMetricsSnapshot,
-	clusterAvailPercent int32,
+	clusterAvail float64, // ratio 0..1
 ) []enacteuv1alpha1.NodeMetricsSnapshot {
 	out := make([]enacteuv1alpha1.NodeMetricsSnapshot, 0, len(in))
 
-	// cluster availability hard gate
-	if spec.Availability != nil &&
-		spec.Availability.MinClusterAvailability != nil &&
-		clusterAvailPercent < *spec.Availability.MinClusterAvailability {
-		return out
+	// Cluster SLO gate (ratio)
+	if spec.Availability != nil && spec.Availability.ClusterAvailability != nil {
+		if min := parseRatio(spec.Availability.ClusterAvailability); min != nil && clusterAvail < *min {
+			return out
+		}
 	}
 
 	for _, c := range in {
-		// Node ready
-		if spec.Availability != nil && spec.Availability.RequireReady != nil && *spec.Availability.RequireReady && !c.Ready {
+		// Node Ready gate
+		if spec.Availability != nil && spec.Availability.RequireReady != nil &&
+			*spec.Availability.RequireReady && !c.Ready {
 			continue
 		}
-		// Latency hard
+		// Per-node availability (ratio 0..1) over the lookback window
+		if spec.Availability != nil && spec.Availability.NodeAvailability != nil {
+			if min := parseRatio(spec.Availability.NodeAvailability); min != nil {
+				if c.Availability == nil || parseRatio(c.Availability) == nil || *parseRatio(c.Availability) < *min {
+					continue
+				}
+			}
+		}
+		// Latency gate
 		if spec.Latency != nil && spec.Latency.Mode == enacteuv1alpha1.Hard && spec.Latency.MaxAvgMs != nil {
 			if c.AvgLatencyMs == nil || *c.AvgLatencyMs > *spec.Latency.MaxAvgMs {
 				continue
 			}
 		}
-		// Green hard
+		// Green gate
 		if spec.GreenEnergy != nil && spec.GreenEnergy.Mode == enacteuv1alpha1.Hard && spec.GreenEnergy.MinPercent != nil {
 			if c.GreenPercent == nil || *c.GreenPercent < *spec.GreenEnergy.MinPercent {
 				continue
 			}
 		}
-		// Location hard
+		// Location gate
 		if spec.Location != nil && spec.Location.Mode == enacteuv1alpha1.Hard {
 			if !locationMatches(c, spec.Location) {
 				continue
@@ -218,6 +202,22 @@ func applyHard(
 		out = append(out, c)
 	}
 	return out
+}
+
+// Ready-ratio fallback (0..1), rounded to 2 decimals for nicer status.
+func computeClusterAvailability(nl *corev1.NodeList) float64 {
+	total, ready := 0.0, 0.0
+	for i := range nl.Items {
+		if isNodeReady(nl.Items[i]) {
+			ready++
+		}
+		total++
+	}
+	if total == 0 {
+		return 0
+	}
+	r := ready / total
+	return math.Round(r*100) / 100
 }
 
 func locationMatches(c enacteuv1alpha1.NodeMetricsSnapshot, lc *enacteuv1alpha1.LocationConstraint) bool {
@@ -239,7 +239,6 @@ func locationMatches(c enacteuv1alpha1.NodeMetricsSnapshot, lc *enacteuv1alpha1.
 }
 
 func sortCandidates(spec enacteuv1alpha1.RuntimePolicySpec, cs []enacteuv1alpha1.NodeMetricsSnapshot) {
-	// Stable default to keep determinism
 	sort.SliceStable(cs, func(i, j int) bool { return cs[i].Name < cs[j].Name })
 	switch spec.Tiebreaker {
 	case "lowest-latency":
@@ -275,13 +274,13 @@ func sortCandidates(spec enacteuv1alpha1.RuntimePolicySpec, cs []enacteuv1alpha1
 
 func decisionReason(
 	spec enacteuv1alpha1.RuntimePolicySpec,
-	clusterAvailPercent int32,
+	clusterAvail float64, // 0..1
 	cs []enacteuv1alpha1.NodeMetricsSnapshot,
 ) string {
-	if spec.Availability != nil && spec.Availability.MinClusterAvailability != nil &&
-		clusterAvailPercent < *spec.Availability.MinClusterAvailability {
-		return fmt.Sprintf("cluster availability %d%% below min %d%%",
-			clusterAvailPercent, *spec.Availability.MinClusterAvailability)
+	if spec.Availability != nil && spec.Availability.ClusterAvailability != nil {
+		if min := parseRatio(spec.Availability.ClusterAvailability); min != nil && clusterAvail < *min {
+			return fmt.Sprintf("cluster availability %.2f below min %.2f", clusterAvail, *min)
+		}
 	}
 	if len(cs) == 0 {
 		return "no candidates passed hard constraints"
@@ -303,9 +302,29 @@ func setAvailableCondition(rp *enacteuv1alpha1.RuntimePolicy, ok bool) {
 	meta.SetStatusCondition(&rp.Status.Conditions, cond)
 }
 
-// SetupWithManager sets up the controller with the Manager.
+// helpers: string<->float64 ratio
+func parseRatio(s *string) *float64 {
+	if s == nil {
+		return nil
+	}
+	f, err := strconv.ParseFloat(*s, 64)
+	if err != nil {
+		return nil
+	}
+	return &f
+}
+func formatRatioPtr(f *float64) *string {
+	if f == nil {
+		return nil
+	}
+	v := fmt.Sprintf("%.3f", *f)
+	return &v
+}
+func formatRatioStr(f float64) string {
+	return fmt.Sprintf("%.3f", f)
+}
+
 func (r *RuntimePolicyReconciler) SetupWithManager(mgr ctrl.Manager) error {
-	// Choose metrics provider: Prom if PROM_URL present, else Noop.
 	mp := NewPromMetricsFromEnv()
 	if mp != nil {
 		r.Metrics = mp
@@ -315,7 +334,6 @@ func (r *RuntimePolicyReconciler) SetupWithManager(mgr ctrl.Manager) error {
 
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&enacteuv1alpha1.RuntimePolicy{}).
-		// also wake on Node changes (re-evaluate decisions)
 		Watches(&corev1.Node{}, handler.EnqueueRequestsFromMapFunc(func(ctx context.Context, obj client.Object) []reconcile.Request {
 			var list enacteuv1alpha1.RuntimePolicyList
 			if err := r.List(ctx, &list); err != nil {

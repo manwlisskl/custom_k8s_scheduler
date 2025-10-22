@@ -17,7 +17,6 @@ spec:
   - name: v1alpha1
     schema:
       openAPIV3Schema:
-        description: RuntimePolicy is the Schema for the runtimepolicies API
         properties:
           apiVersion:
             description: |-
@@ -42,10 +41,15 @@ spec:
               availability:
                 description: Constraints
                 properties:
-                  minClusterAvailability:
-                    description: Cluster availability minimum [0..1]
-                    format: int32
-                    type: integer
+                  clusterAvailability:
+                    description: Cluster availability minimum [0..1] as string
+                    pattern: ^(0(\.\d+)?|1(\.0+)?)$
+                    type: string
+                  nodeAvailability:
+                    description: Minimum per-node availability over the lookback window
+                      (ratio 0..1) as string
+                    pattern: ^(0(\.\d+)?|1(\.0+)?)$
+                    type: string
                   requireReady:
                     description: Require NodeReady == True
                     type: boolean
@@ -99,8 +103,6 @@ spec:
               nodeSelector:
                 additionalProperties:
                   type: string
-                description: foo is an example field of RuntimePolicy. Edit runtimepolicy_types.go
-                  to remove/update
                 type: object
               tiebreaker:
                 description: Tie-breaker when multiple nodes pass hard constraints.
@@ -114,10 +116,12 @@ spec:
             description: RuntimePolicyStatus defines the observed state of RuntimePolicy.
             properties:
               candidates:
-                description: Candidates considered (you may trim to top N to keep
-                  status small)
                 items:
                   properties:
+                    availability:
+                      description: availability ratio 0..1 serialized as string
+                      pattern: ^(0(\.\d+)?|1(\.0+)?)$
+                      type: string
                     avgLatencyMs:
                       format: int64
                       type: integer
@@ -140,29 +144,17 @@ spec:
               chosenCluster:
                 type: string
               chosenNode:
-                description: Final decision (node name; add cluster if you later go
-                  multi-cluster)
                 type: string
               cluster:
-                description: Snapshot of cluster-level metrics used in the decision
                 properties:
                   availability:
-                    format: int32
-                    type: integer
+                    description: ratio 0..1 serialized as string
+                    pattern: ^(0(\.\d+)?|1(\.0+)?)$
+                    type: string
                 required:
                 - availability
                 type: object
               conditions:
-                description: |-
-                  conditions represent the current state of the RuntimePolicy resource.
-                  Each condition has a unique type and reflects the status of a specific aspect of the resource.
-
-                  Standard condition types include:
-                  - "Available": the resource is fully functional
-                  - "Progressing": the resource is being created or updated
-                  - "Degraded": the resource failed to reach or maintain its desired state
-
-                  The status of each condition is one of True, False, or Unknown.
                 items:
                   description: Condition contains details for one aspect of the current
                     state of this API Resource.
@@ -222,7 +214,6 @@ spec:
                 - type
                 x-kubernetes-list-type: map
               reason:
-                description: Human readable explanation
                 type: string
             type: object
         required:

@@ -33,9 +33,14 @@ func (in *AvailabilityConstraint) DeepCopyInto(out *AvailabilityConstraint) {
 		*out = new(bool)
 		**out = **in
 	}
-	if in.MinClusterAvailability != nil {
-		in, out := &in.MinClusterAvailability, &out.MinClusterAvailability
-		*out = new(int32)
+	if in.ClusterAvailability != nil {
+		in, out := &in.ClusterAvailability, &out.ClusterAvailability
+		*out = new(string)
+		**out = **in
+	}
+	if in.NodeAvailability != nil {
+		in, out := &in.NodeAvailability, &out.NodeAvailability
+		*out = new(string)
 		**out = **in
 	}
 }
@@ -141,6 +146,11 @@ func (in *NodeMetricsSnapshot) DeepCopyInto(out *NodeMetricsSnapshot) {
 	if in.GreenPercent != nil {
 		in, out := &in.GreenPercent, &out.GreenPercent
 		*out = new(int64)
+		**out = **in
+	}
+	if in.Availability != nil {
+		in, out := &in.Availability, &out.Availability
+		*out = new(string)
 		**out = **in
 	}
 }

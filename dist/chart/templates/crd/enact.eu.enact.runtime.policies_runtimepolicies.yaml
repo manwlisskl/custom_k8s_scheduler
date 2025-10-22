@@ -20,222 +20,213 @@ spec:
     singular: runtimepolicy
   scope: Namespaced
   versions:
-  - name: v1alpha1
-    schema:
-      openAPIV3Schema:
-        description: RuntimePolicy is the Schema for the runtimepolicies API
-        properties:
-          apiVersion:
-            description: |-
-              APIVersion defines the versioned schema of this representation of an object.
-              Servers should convert recognized schemas to the latest internal value, and
-              may reject unrecognized values.
-              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
-            type: string
-          kind:
-            description: |-
-              Kind is a string value representing the REST resource this object represents.
-              Servers may infer this from the endpoint the client submits requests to.
-              Cannot be updated.
-              In CamelCase.
-              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
-            type: string
-          metadata:
-            type: object
-          spec:
-            description: RuntimePolicySpec defines the desired state of RuntimePolicy
+    - name: v1alpha1
+        schema:
+          openAPIV3Schema:
             properties:
-              availability:
-                description: Constraints
-                properties:
-                  minClusterAvailability:
-                    description: Cluster availability minimum [0..1]
-                    format: int32
-                    type: integer
-                  requireReady:
-                    description: Require NodeReady == True
-                    type: boolean
-                type: object
-              greenEnergy:
-                properties:
-                  minPercent:
-                    description: Minimum renewable share percent [0..100]
-                    format: int64
-                    type: integer
-                  mode:
-                    enum:
-                    - Hard
-                    - Soft
-                    type: string
-                type: object
-              latency:
-                properties:
-                  maxAvgMs:
-                    description: Max average RTT in ms from an anchor to the node
-                      (implementation-defined anchor).
-                    format: int64
-                    type: integer
-                  mode:
-                    enum:
-                    - Hard
-                    - Soft
-                    type: string
-                type: object
-              latencyAnchor:
-                description: Source used to compute latency (impl-defined; e.g., service/pod/ip)
+              apiVersion:
+                description: |-
+                  APIVersion defines the versioned schema of this representation of an object.
+                  Servers should convert recognized schemas to the latest internal value, and
+                  may reject unrecognized values.
+                  More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
                 type: string
-              location:
-                properties:
-                  mode:
-                    enum:
-                    - Hard
-                    - Soft
-                    type: string
-                  regions:
-                    description: Match any of these regions/zones (standard topology
-                      labels) if provided.
-                    items:
-                      type: string
-                    type: array
-                  zones:
-                    items:
-                      type: string
-                    type: array
+              kind:
+                description: |-
+                  Kind is a string value representing the REST resource this object represents.
+                  Servers may infer this from the endpoint the client submits requests to.
+                  Cannot be updated.
+                  In CamelCase.
+                  More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+                type: string
+              metadata:
                 type: object
-              nodeSelector:
-                additionalProperties:
-                  type: string
-                description: foo is an example field of RuntimePolicy. Edit runtimepolicy_types.go
-                  to remove/update
-                type: object
-              tiebreaker:
-                description: Tie-breaker when multiple nodes pass hard constraints.
-                enum:
-                - lowest-latency
-                - highest-green
-                - random
-                type: string
-            type: object
-          status:
-            description: RuntimePolicyStatus defines the observed state of RuntimePolicy.
-            properties:
-              candidates:
-                description: Candidates considered (you may trim to top N to keep
-                  status small)
-                items:
-                  properties:
-                    avgLatencyMs:
-                      format: int64
-                      type: integer
-                    greenPercent:
-                      format: int64
-                      type: integer
-                    name:
-                      type: string
-                    ready:
-                      type: boolean
-                    region:
-                      type: string
-                    zone:
-                      type: string
-                  required:
-                  - name
-                  - ready
-                  type: object
-                type: array
-              chosenCluster:
-                type: string
-              chosenNode:
-                description: Final decision (node name; add cluster if you later go
-                  multi-cluster)
-                type: string
-              cluster:
-                description: Snapshot of cluster-level metrics used in the decision
+              spec:
+                description: RuntimePolicySpec defines the desired state of RuntimePolicy
                 properties:
                   availability:
-                    format: int32
-                    type: integer
-                required:
-                - availability
+                    description: Constraints
+                    properties:
+                      clusterAvailability:
+                        description: Cluster availability minimum [0..1] as string
+                        pattern: ^(0(\.\d+)?|1(\.0+)?)$
+                        type: string
+                      nodeAvailability:
+                        description: Minimum per-node availability over the lookback window
+                          (ratio 0..1) as string
+                        pattern: ^(0(\.\d+)?|1(\.0+)?)$
+                        type: string
+                      requireReady:
+                        description: Require NodeReady == True
+                        type: boolean
+                    type: object
+                  greenEnergy:
+                    properties:
+                      minPercent:
+                        description: Minimum renewable share percent [0..100]
+                        format: int64
+                        type: integer
+                      mode:
+                        enum:
+                        - Hard
+                        - Soft
+                        type: string
+                    type: object
+                  latency:
+                    properties:
+                      maxAvgMs:
+                        description: Max average RTT in ms from an anchor to the node
+                          (implementation-defined anchor).
+                        format: int64
+                        type: integer
+                      mode:
+                        enum:
+                        - Hard
+                        - Soft
+                        type: string
+                    type: object
+                  latencyAnchor:
+                    description: Source used to compute latency (impl-defined; e.g., service/pod/ip)
+                    type: string
+                  location:
+                    properties:
+                      mode:
+                        enum:
+                        - Hard
+                        - Soft
+                        type: string
+                      regions:
+                        description: Match any of these regions/zones (standard topology
+                          labels) if provided.
+                        items:
+                          type: string
+                        type: array
+                      zones:
+                        items:
+                          type: string
+                        type: array
+                    type: object
+                  nodeSelector:
+                    additionalProperties:
+                      type: string
+                    type: object
+                  tiebreaker:
+                    description: Tie-breaker when multiple nodes pass hard constraints.
+                    enum:
+                    - lowest-latency
+                    - highest-green
+                    - random
+                    type: string
                 type: object
-              conditions:
-                description: |-
-                  conditions represent the current state of the RuntimePolicy resource.
-                  Each condition has a unique type and reflects the status of a specific aspect of the resource.
-
-                  Standard condition types include:
-                  - "Available": the resource is fully functional
-                  - "Progressing": the resource is being created or updated
-                  - "Degraded": the resource failed to reach or maintain its desired state
-
-                  The status of each condition is one of True, False, or Unknown.
-                items:
-                  description: Condition contains details for one aspect of the current
-                    state of this API Resource.
-                  properties:
-                    lastTransitionTime:
-                      description: |-
-                        lastTransitionTime is the last time the condition transitioned from one status to another.
-                        This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
-                      format: date-time
-                      type: string
-                    message:
-                      description: |-
-                        message is a human readable message indicating details about the transition.
-                        This may be an empty string.
-                      maxLength: 32768
-                      type: string
-                    observedGeneration:
-                      description: |-
-                        observedGeneration represents the .metadata.generation that the condition was set based upon.
-                        For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
-                        with respect to the current state of the instance.
-                      format: int64
-                      minimum: 0
-                      type: integer
-                    reason:
-                      description: |-
-                        reason contains a programmatic identifier indicating the reason for the condition's last transition.
-                        Producers of specific condition types may define expected values and meanings for this field,
-                        and whether the values are considered a guaranteed API.
-                        The value should be a CamelCase string.
-                        This field may not be empty.
-                      maxLength: 1024
-                      minLength: 1
-                      pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
-                      type: string
-                    status:
-                      description: status of the condition, one of True, False, Unknown.
-                      enum:
-                      - "True"
-                      - "False"
-                      - Unknown
-                      type: string
-                    type:
-                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
-                      maxLength: 316
-                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
-                      type: string
-                  required:
-                  - lastTransitionTime
-                  - message
-                  - reason
-                  - status
-                  - type
-                  type: object
-                type: array
-                x-kubernetes-list-map-keys:
-                - type
-                x-kubernetes-list-type: map
-              reason:
-                description: Human readable explanation
-                type: string
+              status:
+                description: RuntimePolicyStatus defines the observed state of RuntimePolicy.
+                properties:
+                  candidates:
+                    items:
+                      properties:
+                        availability:
+                          description: availability ratio 0..1 serialized as string
+                          pattern: ^(0(\.\d+)?|1(\.0+)?)$
+                          type: string
+                        avgLatencyMs:
+                          format: int64
+                          type: integer
+                        greenPercent:
+                          format: int64
+                          type: integer
+                        name:
+                          type: string
+                        ready:
+                          type: boolean
+                        region:
+                          type: string
+                        zone:
+                          type: string
+                      required:
+                      - name
+                      - ready
+                      type: object
+                    type: array
+                  chosenCluster:
+                    type: string
+                  chosenNode:
+                    type: string
+                  cluster:
+                    properties:
+                      availability:
+                        description: ratio 0..1 serialized as string
+                        pattern: ^(0(\.\d+)?|1(\.0+)?)$
+                        type: string
+                    required:
+                    - availability
+                    type: object
+                  conditions:
+                    items:
+                      description: Condition contains details for one aspect of the current
+                        state of this API Resource.
+                      properties:
+                        lastTransitionTime:
+                          description: |-
+                            lastTransitionTime is the last time the condition transitioned from one status to another.
+                            This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+                          format: date-time
+                          type: string
+                        message:
+                          description: |-
+                            message is a human readable message indicating details about the transition.
+                            This may be an empty string.
+                          maxLength: 32768
+                          type: string
+                        observedGeneration:
+                          description: |-
+                            observedGeneration represents the .metadata.generation that the condition was set based upon.
+                            For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+                            with respect to the current state of the instance.
+                          format: int64
+                          minimum: 0
+                          type: integer
+                        reason:
+                          description: |-
+                            reason contains a programmatic identifier indicating the reason for the condition's last transition.
+                            Producers of specific condition types may define expected values and meanings for this field,
+                            and whether the values are considered a guaranteed API.
+                            The value should be a CamelCase string.
+                            This field may not be empty.
+                          maxLength: 1024
+                          minLength: 1
+                          pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                          type: string
+                        status:
+                          description: status of the condition, one of True, False, Unknown.
+                          enum:
+                          - "True"
+                          - "False"
+                          - Unknown
+                          type: string
+                        type:
+                          description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                          maxLength: 316
+                          pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                          type: string
+                      required:
+                      - lastTransitionTime
+                      - message
+                      - reason
+                      - status
+                      - type
+                      type: object
+                    type: array
+                    x-kubernetes-list-map-keys:
+                    - type
+                    x-kubernetes-list-type: map
+                  reason:
+                    type: string
+                type: object
+            required:
+            - spec
             type: object
-        required:
-        - spec
-        type: object
-    served: true
-    storage: true
-    subresources:
-      status: {}
-{{- end -}}
+        served: true
+        storage: true
+        subresources:
+          status: {}
+    {{- end -}}
