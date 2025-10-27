@@ -1,3 +1,4 @@
+// controllers/http_api.go
 package controller
 
 import (
@@ -19,15 +20,28 @@ const (
 	LabelGreenRatio = "enact.eu/green-ratio" // "0..1" as string, e.g. "0.82"
 )
 
-func (r *RuntimePolicyReconciler) startHTTPServer() {
-	logger := log.Log.WithName("httpapi")
+// KEEP: validation helper
+func parseRatioStrict(s string) (float64, error) {
+	var f float64
+	_, err := fmt.Sscan(strings.TrimSpace(s), &f)
+	if err != nil {
+		return 0, err
+	}
+	if f < 0.0 || f > 1.0 {
+		return 0, fmt.Errorf("out of range [0..1]")
+	}
+	return f, nil
+}
 
-	// loud marker to prove the function is called
-	logger.Info("initializing HTTP API")
+// NEW: build the HTTP mux with your handlers.
+// This replaces the old startHTTPServer() function.
+func (r *RuntimePolicyReconciler) buildHTTPMux() *http.ServeMux {
+	logger := log.Log.WithName("httpapi")
+	logger.Info("initializing HTTP API handlers")
 
 	mux := http.NewServeMux()
 
-	// health ping (easy to test)
+	// Health ping (useful for testing or a Service probe)
 	mux.HandleFunc("/ping", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("pong"))
@@ -42,7 +56,7 @@ func (r *RuntimePolicyReconciler) startHTTPServer() {
 		}
 		if req.Method != http.MethodPut && req.Method != http.MethodPost {
 			w.WriteHeader(http.StatusMethodNotAllowed)
-			fmt.Fprintf(w, "use PUT or POST\n")
+			fmt.Fprintln(w, "use PUT or POST")
 			return
 		}
 		nodeName := parts[3]
@@ -99,34 +113,34 @@ func (r *RuntimePolicyReconciler) startHTTPServer() {
 		})
 	})
 
-	// --- New: clearer startup messages ---
-	srv := &http.Server{
-		Addr:         ":8080",
-		Handler:      mux,
-		ReadTimeout:  5 * time.Second,
-		WriteTimeout: 10 * time.Second,
-	}
-
-	go func() {
-		logger.Info("attempting to start HTTP API", "addr", srv.Addr)
-		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			logger.Error(err, "failed to start HTTP API")
-			// also print to stdout so it’s visible even if logger level is filtered
-			fmt.Println("[ERROR] HTTP API not started:", err)
-		} else {
-			fmt.Println("[INFO] HTTP API started successfully on", srv.Addr)
-		}
-	}()
+	return mux
 }
 
-func parseRatioStrict(s string) (float64, error) {
-	var f float64
-	_, err := fmt.Sscan(strings.TrimSpace(s), &f)
-	if err != nil {
-		return 0, err
+// HTTPAPIRunnable integrates the HTTP API lifecycle with controller-runtime.
+type HTTPAPIRunnable struct {
+	Server *http.Server
+}
+
+func (h *HTTPAPIRunnable) Start(ctx context.Context) error {
+	logger := log.Log.WithName("httpapi")
+	logger.Info("starting HTTP API", "addr", h.Server.Addr)
+
+	errCh := make(chan error, 1)
+	go func() {
+		if err := h.Server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			errCh <- err
+		}
+		close(errCh)
+	}()
+
+	select {
+	case <-ctx.Done():
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		logger.Info("shutting down HTTP API")
+		_ = h.Server.Shutdown(shutdownCtx)
+		return nil
+	case err := <-errCh:
+		return err
 	}
-	if f < 0.0 || f > 1.0 {
-		return 0, fmt.Errorf("out of range [0..1]")
-	}
-	return f, nil
 }

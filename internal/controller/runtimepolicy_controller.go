@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"net/http"
 	"sort"
 	"strconv"
 	"strings"
@@ -356,9 +357,19 @@ func (r *RuntimePolicyReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		r.Metrics = NoopMetrics{}
 	}
 
-	//start the http api
-	logf.Log.WithName("setup").Info("scheduling HTTP API startup")
-	r.startHTTPServer()
+	// Register the HTTP API as a manager Runnable (leader-elected, graceful shutdown)
+	logf.Log.WithName("setup").Info("registering HTTP API runnable")
+
+	mux := r.buildHTTPMux()
+	srv := &http.Server{
+		Addr:         ":8080",
+		Handler:      mux,
+		ReadTimeout:  5 * time.Second,
+		WriteTimeout: 10 * time.Second,
+	}
+	if err := mgr.Add(&HTTPAPIRunnable{Server: srv}); err != nil {
+		return err
+	}
 
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&enacteuv1alpha1.RuntimePolicy{}).
