@@ -14,47 +14,26 @@ import (
 )
 
 const (
-	LabelRegion     = "enact.eu/region"
-	LabelZone       = "enact.eu/zone"
-	LabelGreenRatio = "enact.eu/green-ratio"
+	LabelRegion     = "enact.eu/region"      // e.g., "europe"
+	LabelZone       = "enact.eu/zone"        // e.g., "eu-central-1a"
+	LabelGreenRatio = "enact.eu/green-ratio" // "0..1" as string, e.g. "0.82"
 )
 
-func init() {
-	log.Log.WithName("httpapi").Info("init(): http_api.go loaded")
-}
-
-func parseRatioStrict(s string) (float64, error) {
-	var f float64
-	_, err := fmt.Sscan(strings.TrimSpace(s), &f)
-	if err != nil {
-		return 0, err
-	}
-	if f < 0.0 || f > 1.0 {
-		return 0, fmt.Errorf("out of range [0..1]")
-	}
-	return f, nil
-}
-
-func (r *RuntimePolicyReconciler) buildHTTPMux() *http.ServeMux {
+func (r *RuntimePolicyReconciler) startHTTPServer() {
 	logger := log.Log.WithName("httpapi")
-	logger.Info("initializing HTTP API handlers")
-
 	mux := http.NewServeMux()
 
-	mux.HandleFunc("/ping", func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("pong"))
-	})
-
+	// PUT/POST /api/v1/nodes/{name}/labels
 	mux.HandleFunc("/api/v1/nodes/", func(w http.ResponseWriter, req *http.Request) {
 		parts := strings.Split(strings.Trim(req.URL.Path, "/"), "/")
+		// /api/v1/nodes/{name}/labels
 		if len(parts) != 5 || parts[0] != "api" || parts[1] != "v1" || parts[2] != "nodes" || parts[4] != "labels" {
 			http.NotFound(w, req)
 			return
 		}
 		if req.Method != http.MethodPut && req.Method != http.MethodPost {
 			w.WriteHeader(http.StatusMethodNotAllowed)
-			fmt.Fprintln(w, "use PUT or POST")
+			fmt.Fprintf(w, "use PUT or POST\n")
 			return
 		}
 		nodeName := parts[3]
@@ -65,7 +44,7 @@ func (r *RuntimePolicyReconciler) buildHTTPMux() *http.ServeMux {
 			fmt.Fprintf(w, "invalid json: %v\n", err)
 			return
 		}
-
+		// validate green-ratio if provided
 		if v, ok := body[LabelGreenRatio]; ok && strings.TrimSpace(v) != "" {
 			if _, err := parseRatioStrict(v); err != nil {
 				w.WriteHeader(http.StatusBadRequest)
@@ -110,5 +89,29 @@ func (r *RuntimePolicyReconciler) buildHTTPMux() *http.ServeMux {
 		})
 	})
 
-	return mux
+	srv := &http.Server{
+		Addr:         ":8080",
+		Handler:      mux,
+		ReadTimeout:  5 * time.Second,
+		WriteTimeout: 10 * time.Second,
+	}
+
+	go func() {
+		logger.Info("starting HTTP API", "addr", srv.Addr)
+		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			logger.Error(err, "http server error")
+		}
+	}()
+}
+
+func parseRatioStrict(s string) (float64, error) {
+	var f float64
+	_, err := fmt.Sscan(strings.TrimSpace(s), &f)
+	if err != nil {
+		return 0, err
+	}
+	if f < 0.0 || f > 1.0 {
+		return 0, fmt.Errorf("out of range [0..1]")
+	}
+	return f, nil
 }
