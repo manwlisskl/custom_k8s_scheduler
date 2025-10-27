@@ -357,6 +357,7 @@ func (r *RuntimePolicyReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	}
 
 	//start the http api
+	logf.Log.WithName("setup").Info("scheduling HTTP API startup")
 	r.startHTTPServer()
 
 	return ctrl.NewControllerManagedBy(mgr).
