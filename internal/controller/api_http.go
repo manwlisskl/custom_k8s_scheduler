@@ -26,7 +26,6 @@ func (r *RuntimePolicyReconciler) startHTTPServer() {
 	// PUT/POST /api/v1/nodes/{name}/labels
 	mux.HandleFunc("/api/v1/nodes/", func(w http.ResponseWriter, req *http.Request) {
 		parts := strings.Split(strings.Trim(req.URL.Path, "/"), "/")
-		// /api/v1/nodes/{name}/labels
 		if len(parts) != 5 || parts[0] != "api" || parts[1] != "v1" || parts[2] != "nodes" || parts[4] != "labels" {
 			http.NotFound(w, req)
 			return
@@ -44,6 +43,7 @@ func (r *RuntimePolicyReconciler) startHTTPServer() {
 			fmt.Fprintf(w, "invalid json: %v\n", err)
 			return
 		}
+
 		// validate green-ratio if provided
 		if v, ok := body[LabelGreenRatio]; ok && strings.TrimSpace(v) != "" {
 			if _, err := parseRatioStrict(v); err != nil {
@@ -89,6 +89,7 @@ func (r *RuntimePolicyReconciler) startHTTPServer() {
 		})
 	})
 
+	// --- New: clearer startup messages ---
 	srv := &http.Server{
 		Addr:         ":8080",
 		Handler:      mux,
@@ -97,9 +98,12 @@ func (r *RuntimePolicyReconciler) startHTTPServer() {
 	}
 
 	go func() {
-		logger.Info("starting HTTP API", "addr", srv.Addr)
+		logger.Info("attempting to start HTTP API", "addr", srv.Addr)
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			logger.Error(err, "http server error")
+			logger.Error(err, "failed to start HTTP API")
+			fmt.Println("[ERROR] HTTP API not started:", err)
+		} else {
+			fmt.Println("[INFO] HTTP API started successfully on", srv.Addr)
 		}
 	}()
 }

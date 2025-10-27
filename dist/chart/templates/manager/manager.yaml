@@ -51,6 +51,8 @@ spec:
               containerPort: 8443
             - name: healthz
               containerPort: 8081
+            - name: http                 
+              containerPort: {{ .Values.apiService.targetPort | default 8080 }}  
           livenessProbe:
             {{- toYaml .Values.controllerManager.container.livenessProbe | nindent 12 }}
           readinessProbe:

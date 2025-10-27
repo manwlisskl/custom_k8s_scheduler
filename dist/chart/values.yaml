@@ -52,6 +52,7 @@ controllerManager:
 rbac:
   enable: true
 
+
 # [CRDs]: To enable the CRDs
 crd:
   # This option determines whether the CRDs are included
@@ -82,3 +83,10 @@ certmanager:
 # [NETWORK POLICIES]: To enable NetworkPolicies set true
 networkPolicy:
   enable: false
+
+apiService:
+  enabled: true
+  type: NodePort
+  port: 8080
+  targetPort: 8080
+  nodePort: 31080

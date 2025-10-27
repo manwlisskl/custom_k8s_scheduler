@@ -1,0 +1,20 @@
+{{- if .Values.apiService.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "chart.fullname" . }}-api
+  labels:
+    {{- include "chart.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.apiService.type }}
+  selector:
+    {{- include "chart.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: http
+      protocol: TCP
+      port: {{ .Values.apiService.port }}
+      targetPort: {{ .Values.apiService.targetPort }}
+      {{- if and (eq .Values.apiService.type "NodePort") .Values.apiService.nodePort }}
+      nodePort: {{ .Values.apiService.nodePort }}
+      {{- end }}
+{{- end }}
