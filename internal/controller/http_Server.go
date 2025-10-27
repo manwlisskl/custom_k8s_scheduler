@@ -8,12 +8,10 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/log"
 )
 
-// Runnable for controller-runtime.
 type HTTPAPIRunnable struct {
 	Server *http.Server
 }
 
-// Be explicit: run only on the leader.
 func (h *HTTPAPIRunnable) NeedLeaderElection() bool { return true }
 
 func (h *HTTPAPIRunnable) Start(ctx context.Context) error {

@@ -19,7 +19,6 @@ const (
 	LabelGreenRatio = "enact.eu/green-ratio"
 )
 
-// Optional: proves this file is in the running binary.
 func init() {
 	log.Log.WithName("httpapi").Info("init(): http_api.go loaded")
 }
@@ -42,13 +41,11 @@ func (r *RuntimePolicyReconciler) buildHTTPMux() *http.ServeMux {
 
 	mux := http.NewServeMux()
 
-	// Health ping
 	mux.HandleFunc("/ping", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("pong"))
 	})
 
-	// PUT/POST /api/v1/nodes/{name}/labels
 	mux.HandleFunc("/api/v1/nodes/", func(w http.ResponseWriter, req *http.Request) {
 		parts := strings.Split(strings.Trim(req.URL.Path, "/"), "/")
 		if len(parts) != 5 || parts[0] != "api" || parts[1] != "v1" || parts[2] != "nodes" || parts[4] != "labels" {
@@ -69,7 +66,6 @@ func (r *RuntimePolicyReconciler) buildHTTPMux() *http.ServeMux {
 			return
 		}
 
-		// validate green-ratio if provided
 		if v, ok := body[LabelGreenRatio]; ok && strings.TrimSpace(v) != "" {
 			if _, err := parseRatioStrict(v); err != nil {
 				w.WriteHeader(http.StatusBadRequest)

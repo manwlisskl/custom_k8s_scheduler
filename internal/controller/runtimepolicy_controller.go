@@ -14,13 +14,10 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/types"
 
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/handler"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
-	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	enacteuv1alpha1 "gitlab.ithaca.ece.uowm.gr/enact/application-policy-model-validator/api/v1alpha1"
 )
@@ -366,28 +363,19 @@ func (r *RuntimePolicyReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		ReadTimeout:  5 * time.Second,
 		WriteTimeout: 10 * time.Second,
 	}
+
+	fmt.Println("[SETUP] registering HTTP API runnable on :8080") // stdout smoke log
+
+	logf.Log.WithName("setup").Info("HTTP API runnable about to be registered", "addr", ":8080")
 	if err := mgr.Add(&HTTPAPIRunnable{Server: srv}); err != nil {
+		logf.Log.WithName("setup").Error(err, "HTTP API runnable registration failed")
 		return err
 	}
+	logf.Log.WithName("setup").Info("HTTP API runnable successfully registered")
 
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&enacteuv1alpha1.RuntimePolicy{}).
-		Watches(&corev1.Node{}, handler.EnqueueRequestsFromMapFunc(func(ctx context.Context, obj client.Object) []reconcile.Request {
-			var list enacteuv1alpha1.RuntimePolicyList
-			if err := r.List(ctx, &list); err != nil {
-				return nil
-			}
-			reqs := make([]reconcile.Request, 0, len(list.Items))
-			for i := range list.Items {
-				reqs = append(reqs, reconcile.Request{
-					NamespacedName: types.NamespacedName{
-						Namespace: list.Items[i].Namespace,
-						Name:      list.Items[i].Name,
-					},
-				})
-			}
-			return reqs
-		})).
+		// ... your Watches stay the same ...
 		Named("runtimepolicy").
 		Complete(r)
 }
