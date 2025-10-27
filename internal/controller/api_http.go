@@ -1,4 +1,3 @@
-// controllers/http_api.go
 package controller
 
 import (
@@ -15,12 +14,16 @@ import (
 )
 
 const (
-	LabelRegion     = "enact.eu/region"      // e.g., "europe"
-	LabelZone       = "enact.eu/zone"        // e.g., "eu-central-1a"
-	LabelGreenRatio = "enact.eu/green-ratio" // "0..1" as string, e.g. "0.82"
+	LabelRegion     = "enact.eu/region"
+	LabelZone       = "enact.eu/zone"
+	LabelGreenRatio = "enact.eu/green-ratio"
 )
 
-// KEEP: validation helper
+// Optional: proves this file is in the running binary.
+func init() {
+	log.Log.WithName("httpapi").Info("init(): http_api.go loaded")
+}
+
 func parseRatioStrict(s string) (float64, error) {
 	var f float64
 	_, err := fmt.Sscan(strings.TrimSpace(s), &f)
@@ -33,15 +36,13 @@ func parseRatioStrict(s string) (float64, error) {
 	return f, nil
 }
 
-// NEW: build the HTTP mux with your handlers.
-// This replaces the old startHTTPServer() function.
 func (r *RuntimePolicyReconciler) buildHTTPMux() *http.ServeMux {
 	logger := log.Log.WithName("httpapi")
 	logger.Info("initializing HTTP API handlers")
 
 	mux := http.NewServeMux()
 
-	// Health ping (useful for testing or a Service probe)
+	// Health ping
 	mux.HandleFunc("/ping", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("pong"))
@@ -114,33 +115,4 @@ func (r *RuntimePolicyReconciler) buildHTTPMux() *http.ServeMux {
 	})
 
 	return mux
-}
-
-// HTTPAPIRunnable integrates the HTTP API lifecycle with controller-runtime.
-type HTTPAPIRunnable struct {
-	Server *http.Server
-}
-
-func (h *HTTPAPIRunnable) Start(ctx context.Context) error {
-	logger := log.Log.WithName("httpapi")
-	logger.Info("starting HTTP API", "addr", h.Server.Addr)
-
-	errCh := make(chan error, 1)
-	go func() {
-		if err := h.Server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			errCh <- err
-		}
-		close(errCh)
-	}()
-
-	select {
-	case <-ctx.Done():
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		logger.Info("shutting down HTTP API")
-		_ = h.Server.Shutdown(shutdownCtx)
-		return nil
-	case err := <-errCh:
-		return err
-	}
 }

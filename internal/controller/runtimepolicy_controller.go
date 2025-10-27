@@ -357,8 +357,7 @@ func (r *RuntimePolicyReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		r.Metrics = NoopMetrics{}
 	}
 
-	// Register the HTTP API as a manager Runnable (leader-elected, graceful shutdown)
-	logf.Log.WithName("setup").Info("registering HTTP API runnable")
+	logf.Log.WithName("setup").Info("registering HTTP API runnable", "addr", ":8080")
 
 	mux := r.buildHTTPMux()
 	srv := &http.Server{
