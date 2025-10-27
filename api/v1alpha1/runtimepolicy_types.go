@@ -40,9 +40,10 @@ type LocationConstraint struct {
 }
 
 type GreenEnergyConstraint struct {
-	// Minimum renewable share percent [0..100]
+	// Minimum renewable share ratio [0..1] as string (e.g., "0.6" == 60%)
+	// +kubebuilder:validation:Pattern=`^(0(\.\d+)?|1(\.0+)?)$`
 	// +optional
-	MinPercent *int64 `json:"minPercent,omitempty"`
+	MinRatio *string `json:"minRatio,omitempty"`
 	// +kubebuilder:validation:Enum=Hard;Soft
 	// +optional
 	Mode HardSoft `json:"mode,omitempty"`
@@ -79,11 +80,13 @@ type RuntimePolicySpec struct {
 }
 
 type NodeMetricsSnapshot struct {
-	Name         string `json:"name"`
-	Ready        bool   `json:"ready"`
-	Region       string `json:"region,omitempty"`
-	Zone         string `json:"zone,omitempty"`
-	GreenPercent *int64 `json:"greenPercent,omitempty"`
+	Name   string `json:"name"`
+	Ready  bool   `json:"ready"`
+	Region string `json:"region,omitempty"`
+	Zone   string `json:"zone,omitempty"`
+	// green ratio 0..1 serialized as string (from label)
+	// +kubebuilder:validation:Pattern=`^(0(\.\d+)?|1(\.0+)?)$`
+	GreenRatio *string `json:"greenRatio,omitempty"`
 	// availability ratio 0..1 serialized as string
 	// +kubebuilder:validation:Pattern=`^(0(\.\d+)?|1(\.0+)?)$`
 	Availability *string `json:"availability,omitempty"`

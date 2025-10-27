@@ -30,19 +30,15 @@ spec:
             - spec
           properties:
             apiVersion:
-              description: |-
+              description: |
                 APIVersion defines the versioned schema of this representation of an object.
                 Servers should convert recognized schemas to the latest internal value, and
                 may reject unrecognized values.
-                More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
               type: string
             kind:
-              description: |-
+              description: |
                 Kind is a string value representing the REST resource this object represents.
                 Servers may infer this from the endpoint the client submits requests to.
-                Cannot be updated.
-                In CamelCase.
-                More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
               type: string
             metadata:
               type: object
@@ -51,7 +47,7 @@ spec:
               type: object
               properties:
                 availability:
-                  description: Constraints
+                  description: Constraints for node and cluster availability
                   type: object
                   properties:
                     clusterAvailability:
@@ -73,26 +69,26 @@ spec:
                       format: int64
                       type: integer
                     mode:
-                      enum: [Hard, Soft]
+                      enum: ["Hard", "Soft"]
                       type: string
                 greenEnergy:
                   type: object
                   properties:
-                    minPercent:
-                      description: Minimum renewable share percent [0..100]
-                      format: int64
-                      type: integer
+                    minRatio:
+                      description: Minimum renewable share ratio [0..1] as string (e.g., "0.6" == 60%)
+                      pattern: ^(0(\.\d+)?|1(\.0+)?)$
+                      type: string
                     mode:
-                      enum: [Hard, Soft]
+                      enum: ["Hard", "Soft"]
                       type: string
                 location:
                   type: object
                   properties:
                     mode:
-                      enum: [Hard, Soft]
+                      enum: ["Hard", "Soft"]
                       type: string
                     regions:
-                      description: Match any of these regions/zones (standard topology labels) if provided.
+                      description: Match any of these regions/zones (from node labels)
                       type: array
                       items:
                         type: string
@@ -106,7 +102,7 @@ spec:
                     type: string
                 tiebreaker:
                   description: Tie-breaker when multiple nodes pass hard constraints.
-                  enum: [highest-green]
+                  enum: ["highest-green"]
                   type: string
             status:
               description: RuntimePolicyStatus defines the observed state of RuntimePolicy.
@@ -116,15 +112,16 @@ spec:
                   type: array
                   items:
                     type: object
-                    required: [name, ready]
+                    required: ["name", "ready"]
                     properties:
                       availability:
-                        description: availability ratio 0..1 serialized as string
+                        description: Availability ratio 0..1 serialized as string
                         pattern: ^(0(\.\d+)?|1(\.0+)?)$
                         type: string
-                      greenPercent:
-                        format: int64
-                        type: integer
+                      greenRatio:
+                        description: Green ratio 0..1 serialized as string (from label)
+                        pattern: ^(0(\.\d+)?|1(\.0+)?)$
+                        type: string
                       name:
                         type: string
                       ready:
@@ -139,10 +136,10 @@ spec:
                   type: string
                 cluster:
                   type: object
-                  required: [availability]
+                  required: ["availability"]
                   properties:
                     availability:
-                      description: ratio 0..1 serialized as string
+                      description: Cluster availability ratio 0..1 serialized as string
                       pattern: ^(0(\.\d+)?|1(\.0+)?)$
                       type: string
                     avgLatencyMs:
@@ -156,39 +153,27 @@ spec:
                   items:
                     type: object
                     description: Condition contains details for one aspect of the current state of this API Resource.
-                    required: [lastTransitionTime, message, reason, status, type]
+                    required: ["lastTransitionTime", "message", "reason", "status", "type"]
                     properties:
                       lastTransitionTime:
-                        description: |-
-                          lastTransitionTime is the last time the condition transitioned from one status to another.
-                          This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
                         format: date-time
                         type: string
                       message:
-                        description: |-
-                          message is a human readable message indicating details about the transition.
-                          This may be an empty string.
                         maxLength: 32768
                         type: string
                       observedGeneration:
-                        description: |-
-                          observedGeneration represents the .metadata.generation that the condition was set based upon.
                         format: int64
                         minimum: 0
                         type: integer
                       reason:
-                        description: |-
-                          reason contains a programmatic identifier indicating the reason for the condition's last transition.
                         maxLength: 1024
                         minLength: 1
                         pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
                         type: string
                       status:
-                        description: status of the condition, one of True, False, Unknown.
                         enum: ["True","False","Unknown"]
                         type: string
                       type:
-                        description: type of condition in CamelCase or in foo.example.com/CamelCase.
                         maxLength: 316
                         pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
                         type: string

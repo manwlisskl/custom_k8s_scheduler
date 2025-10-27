@@ -69,10 +69,11 @@ spec:
                 type: object
               greenEnergy:
                 properties:
-                  minPercent:
-                    description: Minimum renewable share percent [0..100]
-                    format: int64
-                    type: integer
+                  minRatio:
+                    description: Minimum renewable share ratio [0..1] as string (e.g.,
+                      "0.6" == 60%)
+                    pattern: ^(0(\.\d+)?|1(\.0+)?)$
+                    type: string
                   mode:
                     enum:
                     - Hard
@@ -117,9 +118,10 @@ spec:
                       description: availability ratio 0..1 serialized as string
                       pattern: ^(0(\.\d+)?|1(\.0+)?)$
                       type: string
-                    greenPercent:
-                      format: int64
-                      type: integer
+                    greenRatio:
+                      description: green ratio 0..1 serialized as string (from label)
+                      pattern: ^(0(\.\d+)?|1(\.0+)?)$
+                      type: string
                     name:
                       type: string
                     ready:

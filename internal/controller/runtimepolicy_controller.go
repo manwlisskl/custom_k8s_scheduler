@@ -6,6 +6,7 @@ import (
 	"math"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -37,6 +38,7 @@ type RuntimePolicyReconciler struct {
 // +kubebuilder:rbac:groups=enact.eu.enact.runtime.policies,resources=runtimepolicies/status,verbs=get;update;patch
 // +kubebuilder:rbac:groups=enact.eu.enact.runtime.policies,resources=runtimepolicies/finalizers,verbs=update
 // +kubebuilder:rbac:groups="",resources=nodes,verbs=get;list;watch
+// +kubebuilder:rbac:groups="",resources=nodes,verbs=get;list;watch;update;patch
 
 func isNodeReady(node corev1.Node) bool {
 	for _, condition := range node.Status.Conditions {
@@ -138,22 +140,33 @@ func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 
 func (r *RuntimePolicyReconciler) nodeSnapshot(ctx context.Context, n *corev1.Node) enacteuv1alpha1.NodeMetricsSnapshot {
 	ns := enacteuv1alpha1.NodeMetricsSnapshot{
-		Name:   n.Name,
-		Ready:  isNodeReady(*n),
-		Region: n.Labels["topology.kubernetes.io/region"],
-		Zone:   n.Labels["topology.kubernetes.io/zone"],
+		Name:  n.Name,
+		Ready: isNodeReady(*n),
 	}
-	if r.Metrics != nil {
-		if g, _ := r.Metrics.NodeGreenPercent(ctx, n.Name); g != nil {
-			ns.GreenPercent = g
+
+	// Region / Zone: labels only
+	if v := strings.TrimSpace(n.Labels[LabelRegion]); v != "" {
+		ns.Region = v
+	}
+	if v := strings.TrimSpace(n.Labels[LabelZone]); v != "" {
+		ns.Zone = v
+	}
+
+	// Green ratio: label only
+	if gr := strings.TrimSpace(n.Labels[LabelGreenRatio]); gr != "" {
+		if f, err := strconv.ParseFloat(gr, 64); err == nil && f >= 0 && f <= 1 {
+			ns.GreenRatio = formatRatioPtr(&f) // stored as *string ("0.xxx")
 		}
+	}
+
+	// Availability: provider if available, else Ready fallback
+	if r.Metrics != nil {
 		if tap, ok := r.Metrics.(TimeAvailabilityProvider); ok {
 			if p, _ := tap.NodeAvailability(ctx, n.Name); p != nil {
 				ns.Availability = formatRatioPtr(p)
 			}
 		}
 	}
-	// fallback if provider didn’t fill it (Ready → "1.0", NotReady → "0.0")
 	if ns.Availability == nil {
 		v := 1.0
 		if !ns.Ready {
@@ -161,6 +174,7 @@ func (r *RuntimePolicyReconciler) nodeSnapshot(ctx context.Context, n *corev1.No
 		}
 		ns.Availability = formatRatioPtr(&v)
 	}
+
 	return ns
 }
 
@@ -219,13 +233,17 @@ func applyHard(
 				}
 			}
 		}
-		// Green energy hard gate (%)
-		if spec.GreenEnergy != nil && spec.GreenEnergy.Mode == enacteuv1alpha1.Hard && spec.GreenEnergy.MinPercent != nil {
-			if c.GreenPercent == nil || *c.GreenPercent < *spec.GreenEnergy.MinPercent {
-				continue
+		// Green energy hard gate (ratio 0..1) — label only
+		if spec.GreenEnergy != nil && spec.GreenEnergy.Mode == enacteuv1alpha1.Hard && spec.GreenEnergy.MinRatio != nil {
+			min := parseRatio(spec.GreenEnergy.MinRatio)
+			cur := parseRatio(c.GreenRatio)
+			if min != nil {
+				if cur == nil || *cur < *min {
+					continue
+				}
 			}
 		}
-		// Location hard gate
+		// Location hard gate — uses Region/Zone from labels only
 		if spec.Location != nil && spec.Location.Mode == enacteuv1alpha1.Hard {
 			if !locationMatches(c, spec.Location) {
 				continue
@@ -279,7 +297,7 @@ func sortCandidates(spec enacteuv1alpha1.RuntimePolicySpec, cs []enacteuv1alpha1
 	switch spec.Tiebreaker {
 	case "highest-green":
 		sort.SliceStable(cs, func(i, j int) bool {
-			gi, gj := cs[i].GreenPercent, cs[j].GreenPercent
+			gi, gj := parseRatio(cs[i].GreenRatio), parseRatio(cs[j].GreenRatio)
 			if gi == nil && gj == nil {
 				return cs[i].Name < cs[j].Name
 			}
@@ -337,6 +355,9 @@ func (r *RuntimePolicyReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	} else if r.Metrics == nil {
 		r.Metrics = NoopMetrics{}
 	}
+
+	//start the http api
+	r.startHTTPServer()
 
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&enacteuv1alpha1.RuntimePolicy{}).

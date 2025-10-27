@@ -16,9 +16,6 @@ type PromMetrics struct {
 	Client  *http.Client
 	BaseURL string // e.g. http://prometheus.monitoring.svc:9090
 
-	// Green energy query template (still string-templated by nodeName, returns % 0..100).
-	GreenEnergyQueryTmpl string // e.g. avg_over_time(kepler:node_renewable_energy_ratio_percent{node="%s"}[5m])
-
 	AvailabilityWindow string
 
 	// NOTE: these must yield ratios 0..1
@@ -35,9 +32,8 @@ func NewPromMetricsFromEnv() *PromMetrics {
 		return nil
 	}
 	return &PromMetrics{
-		Client:               &http.Client{Timeout: 5 * time.Second},
-		BaseURL:              base,
-		GreenEnergyQueryTmpl: getenvDefault("PROM_GREEN_QUERY", `avg_over_time(kepler:node_renewable_energy_ratio_percent{node="%s"}[5m])`),
+		Client:  &http.Client{Timeout: 5 * time.Second},
+		BaseURL: base,
 
 		AvailabilityWindow: getenvDefault("PROM_AVAIL_WINDOW", "7d"),
 
@@ -91,24 +87,6 @@ func getenvDefault(k, def string) string {
 		return v
 	}
 	return def
-}
-
-func (p *PromMetrics) NodeGreenPercent(ctx context.Context, nodeName string) (*int64, error) {
-	if p == nil || p.BaseURL == "" {
-		return nil, nil
-	}
-	if strings.TrimSpace(p.GreenEnergyQueryTmpl) == "" {
-		return nil, nil
-	}
-
-	q := fmt.Sprintf(p.GreenEnergyQueryTmpl, nodeName)
-	f, err := p.queryScalar(ctx, q)
-	if err != nil {
-		// No data? Return unknown, no error.
-		return nil, nil
-	}
-	v := int64(f + 0.5) // still a percent 0..100
-	return &v, nil
 }
 
 // NodeAvailability returns ratio (0..1)
