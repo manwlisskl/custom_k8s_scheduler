@@ -11,15 +11,6 @@ const (
 	Soft HardSoft = "Soft"
 )
 
-type LatencyConstraint struct {
-	// Max average RTT in ms from an anchor to the node (implementation-defined anchor).
-	// +optional
-	MaxAvgMs *int64 `json:"maxAvgMs,omitempty"`
-	// +kubebuilder:validation:Enum=Hard;Soft
-	// +optional
-	Mode HardSoft `json:"mode,omitempty"`
-}
-
 // NOTE: json tags must be lowerCamelCase; changed to strings with regex 0..1.
 type AvailabilityConstraint struct {
 	// Require NodeReady == True
@@ -57,6 +48,15 @@ type GreenEnergyConstraint struct {
 	Mode HardSoft `json:"mode,omitempty"`
 }
 
+type ClusterLatencyConstraint struct {
+	// Max average cluster RTT in ms (computed by the operator periodically).
+	// +optional
+	MaxAvgMs *int64 `json:"maxAvgMs,omitempty"`
+	// +kubebuilder:validation:Enum=Hard;Soft
+	// +optional
+	Mode HardSoft `json:"mode,omitempty"`
+}
+
 // RuntimePolicySpec defines the desired state of RuntimePolicy
 type RuntimePolicySpec struct {
 	// +optional
@@ -66,18 +66,14 @@ type RuntimePolicySpec struct {
 	// +optional
 	Availability *AvailabilityConstraint `json:"availability,omitempty"`
 	// +optional
-	Latency *LatencyConstraint `json:"latency,omitempty"`
-	// +optional
 	Location *LocationConstraint `json:"location,omitempty"`
 	// +optional
 	GreenEnergy *GreenEnergyConstraint `json:"greenEnergy,omitempty"`
-
-	// Source used to compute latency (impl-defined; e.g., service/pod/ip)
 	// +optional
-	LatencyAnchor string `json:"latencyAnchor,omitempty"`
+	ClusterLatency *ClusterLatencyConstraint `json:"clusterLatency,omitempty"`
 
 	// Tie-breaker when multiple nodes pass hard constraints.
-	// +kubebuilder:validation:Enum=lowest-latency;highest-green;random
+	// +kubebuilder:validation:Enum=highest-green
 	// +optional
 	Tiebreaker string `json:"tiebreaker,omitempty"`
 }
@@ -85,7 +81,6 @@ type RuntimePolicySpec struct {
 type NodeMetricsSnapshot struct {
 	Name         string `json:"name"`
 	Ready        bool   `json:"ready"`
-	AvgLatencyMs *int64 `json:"avgLatencyMs,omitempty"`
 	Region       string `json:"region,omitempty"`
 	Zone         string `json:"zone,omitempty"`
 	GreenPercent *int64 `json:"greenPercent,omitempty"`
@@ -98,6 +93,9 @@ type ClusterMetricsSnapshot struct {
 	// ratio 0..1 serialized as string
 	// +kubebuilder:validation:Pattern=`^(0(\.\d+)?|1(\.0+)?)$`
 	Availability string `json:"availability"`
+	// New: operator’s last measured cluster avg latency (ms) over the window.
+	// +optional
+	AvgLatencyMs *int64 `json:"avgLatencyMs,omitempty"`
 }
 
 // RuntimePolicyStatus defines the observed state of RuntimePolicy.

@@ -25,8 +25,12 @@ import (
 
 type RuntimePolicyReconciler struct {
 	client.Client
-	Scheme  *runtime.Scheme
-	Metrics MetricsProvider
+	Scheme              *runtime.Scheme
+	Metrics             MetricsProvider
+	clusterLatencyCache struct {
+		last time.Time
+		val  *int64
+	}
 }
 
 // +kubebuilder:rbac:groups=enact.eu.enact.runtime.policies,resources=runtimepolicies,verbs=get;list;watch;create;update;patch;delete
@@ -43,6 +47,25 @@ func isNodeReady(node corev1.Node) bool {
 	return false
 }
 
+func (r *RuntimePolicyReconciler) getClusterAvgLatencyMs(ctx context.Context) *int64 {
+	const ttl = 30 * time.Second
+	now := time.Now()
+	if r.clusterLatencyCache.val != nil && now.Sub(r.clusterLatencyCache.last) < ttl {
+		return r.clusterLatencyCache.val
+	}
+	if r.Metrics == nil {
+		return nil
+	}
+	v, err := r.Metrics.ClusterAvgLatencyMs(ctx)
+	if err != nil {
+		// keep last value if present to avoid flapping on transient errors
+		return r.clusterLatencyCache.val
+	}
+	r.clusterLatencyCache.val = v
+	r.clusterLatencyCache.last = now
+	return v
+}
+
 func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	logger := logf.FromContext(ctx)
 
@@ -53,6 +76,9 @@ func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 	if !rp.DeletionTimestamp.IsZero() {
 		return ctrl.Result{}, nil
 	}
+
+	// 0) cluster average latency (ms), cached for 30s
+	clusterAvgMs := r.getClusterAvgLatencyMs(ctx)
 
 	// 1) list nodes
 	var nl corev1.NodeList
@@ -75,12 +101,13 @@ func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 		if !matchesSelector(n, rp.Spec.NodeSelector) {
 			continue
 		}
-		ns := r.nodeSnapshot(ctx, n, rp.Spec.LatencyAnchor)
+		ns := r.nodeSnapshot(ctx, n)
 		cands = append(cands, ns)
 	}
 
 	// 4) filter by hard constraints (ratio-based)
-	filtered := applyHard(rp.Spec, cands, clusterAvail)
+	filtered, reason := applyHard(rp.Spec, cands, clusterAvail, clusterAvgMs)
+	rp.Status.Reason = reason
 
 	// 5) sort + choose
 	sortCandidates(rp.Spec, filtered)
@@ -97,9 +124,8 @@ func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 
 	// 7) update status (cluster availability serialized as string)
 	rp.Status.Candidates = filtered
-	rp.Status.Cluster = enacteuv1alpha1.ClusterMetricsSnapshot{Availability: formatRatioStr(clusterAvail)}
+	rp.Status.Cluster = enacteuv1alpha1.ClusterMetricsSnapshot{Availability: formatRatioStr(clusterAvail), AvgLatencyMs: clusterAvgMs}
 	rp.Status.ChosenNode = chosen
-	rp.Status.Reason = decisionReason(rp.Spec, clusterAvail, filtered)
 	setAvailableCondition(&rp, chosen != "")
 
 	if err := r.Status().Update(ctx, &rp); err != nil {
@@ -107,10 +133,10 @@ func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 		return ctrl.Result{}, err
 	}
 
-	return ctrl.Result{RequeueAfter: 2 * time.Minute}, nil
+	return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
 }
 
-func (r *RuntimePolicyReconciler) nodeSnapshot(ctx context.Context, n *corev1.Node, latencyAnchor string) enacteuv1alpha1.NodeMetricsSnapshot {
+func (r *RuntimePolicyReconciler) nodeSnapshot(ctx context.Context, n *corev1.Node) enacteuv1alpha1.NodeMetricsSnapshot {
 	ns := enacteuv1alpha1.NodeMetricsSnapshot{
 		Name:   n.Name,
 		Ready:  isNodeReady(*n),
@@ -118,9 +144,6 @@ func (r *RuntimePolicyReconciler) nodeSnapshot(ctx context.Context, n *corev1.No
 		Zone:   n.Labels["topology.kubernetes.io/zone"],
 	}
 	if r.Metrics != nil {
-		if v, _ := r.Metrics.NodeLatencyMs(ctx, n.Name, latencyAnchor); v != nil {
-			ns.AvgLatencyMs = v
-		}
 		if g, _ := r.Metrics.NodeGreenPercent(ctx, n.Name); g != nil {
 			ns.GreenPercent = g
 		}
@@ -157,23 +180,38 @@ func applyHard(
 	spec enacteuv1alpha1.RuntimePolicySpec,
 	in []enacteuv1alpha1.NodeMetricsSnapshot,
 	clusterAvail float64, // ratio 0..1
-) []enacteuv1alpha1.NodeMetricsSnapshot {
+	clusterAvgLatencyMs *int64, // ms (nil if unknown)
+) ([]enacteuv1alpha1.NodeMetricsSnapshot, string) {
 	out := make([]enacteuv1alpha1.NodeMetricsSnapshot, 0, len(in))
 
-	// Cluster SLO gate (ratio)
+	// Cluster availability gate (ratio 0..1)
 	if spec.Availability != nil && spec.Availability.ClusterAvailability != nil {
 		if min := parseRatio(spec.Availability.ClusterAvailability); min != nil && clusterAvail < *min {
-			return out
+			return out, fmt.Sprintf("cluster availability %.2f below min %.2f", clusterAvail, *min)
 		}
 	}
 
+	// Cluster average latency HARD gate (ms)
+	if spec.ClusterLatency != nil &&
+		spec.ClusterLatency.Mode == enacteuv1alpha1.Hard &&
+		spec.ClusterLatency.MaxAvgMs != nil {
+		if clusterAvgLatencyMs == nil || *clusterAvgLatencyMs > *spec.ClusterLatency.MaxAvgMs {
+			cur := int64(-1)
+			if clusterAvgLatencyMs != nil {
+				cur = *clusterAvgLatencyMs
+			}
+			return out, fmt.Sprintf("cluster avg latency %dms exceeds max %dms", cur, *spec.ClusterLatency.MaxAvgMs)
+		}
+	}
+
+	// Per-node hard gates
 	for _, c := range in {
 		// Node Ready gate
 		if spec.Availability != nil && spec.Availability.RequireReady != nil &&
 			*spec.Availability.RequireReady && !c.Ready {
 			continue
 		}
-		// Per-node availability (ratio 0..1) over the lookback window
+		// Per-node availability (ratio 0..1) over lookback window
 		if spec.Availability != nil && spec.Availability.NodeAvailability != nil {
 			if min := parseRatio(spec.Availability.NodeAvailability); min != nil {
 				if c.Availability == nil || parseRatio(c.Availability) == nil || *parseRatio(c.Availability) < *min {
@@ -181,19 +219,13 @@ func applyHard(
 				}
 			}
 		}
-		// Latency gate
-		if spec.Latency != nil && spec.Latency.Mode == enacteuv1alpha1.Hard && spec.Latency.MaxAvgMs != nil {
-			if c.AvgLatencyMs == nil || *c.AvgLatencyMs > *spec.Latency.MaxAvgMs {
-				continue
-			}
-		}
-		// Green gate
+		// Green energy hard gate (%)
 		if spec.GreenEnergy != nil && spec.GreenEnergy.Mode == enacteuv1alpha1.Hard && spec.GreenEnergy.MinPercent != nil {
 			if c.GreenPercent == nil || *c.GreenPercent < *spec.GreenEnergy.MinPercent {
 				continue
 			}
 		}
-		// Location gate
+		// Location hard gate
 		if spec.Location != nil && spec.Location.Mode == enacteuv1alpha1.Hard {
 			if !locationMatches(c, spec.Location) {
 				continue
@@ -201,7 +233,11 @@ func applyHard(
 		}
 		out = append(out, c)
 	}
-	return out
+
+	if len(out) == 0 {
+		return out, "no candidates passed hard constraints"
+	}
+	return out, "filtered and sorted; selected first per tiebreaker"
 }
 
 // Ready-ratio fallback (0..1), rounded to 2 decimals for nicer status.
@@ -241,20 +277,6 @@ func locationMatches(c enacteuv1alpha1.NodeMetricsSnapshot, lc *enacteuv1alpha1.
 func sortCandidates(spec enacteuv1alpha1.RuntimePolicySpec, cs []enacteuv1alpha1.NodeMetricsSnapshot) {
 	sort.SliceStable(cs, func(i, j int) bool { return cs[i].Name < cs[j].Name })
 	switch spec.Tiebreaker {
-	case "lowest-latency":
-		sort.SliceStable(cs, func(i, j int) bool {
-			li, lj := cs[i].AvgLatencyMs, cs[j].AvgLatencyMs
-			if li == nil && lj == nil {
-				return cs[i].Name < cs[j].Name
-			}
-			if li == nil {
-				return false
-			}
-			if lj == nil {
-				return true
-			}
-			return *li < *lj
-		})
 	case "highest-green":
 		sort.SliceStable(cs, func(i, j int) bool {
 			gi, gj := cs[i].GreenPercent, cs[j].GreenPercent
@@ -270,22 +292,6 @@ func sortCandidates(spec enacteuv1alpha1.RuntimePolicySpec, cs []enacteuv1alpha1
 			return *gi > *gj
 		})
 	}
-}
-
-func decisionReason(
-	spec enacteuv1alpha1.RuntimePolicySpec,
-	clusterAvail float64, // 0..1
-	cs []enacteuv1alpha1.NodeMetricsSnapshot,
-) string {
-	if spec.Availability != nil && spec.Availability.ClusterAvailability != nil {
-		if min := parseRatio(spec.Availability.ClusterAvailability); min != nil && clusterAvail < *min {
-			return fmt.Sprintf("cluster availability %.2f below min %.2f", clusterAvail, *min)
-		}
-	}
-	if len(cs) == 0 {
-		return "no candidates passed hard constraints"
-	}
-	return "filtered and sorted; selected first per tiebreaker"
 }
 
 func setAvailableCondition(rp *enacteuv1alpha1.RuntimePolicy, ok bool) {

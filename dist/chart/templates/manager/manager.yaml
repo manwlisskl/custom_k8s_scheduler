@@ -1,7 +1,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: application-policy-model-validator-controller-manager
+  name: {{ include "chart.fullname" . }}-controller-manager
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "chart.labels" . | nindent 4 }}
@@ -25,9 +25,9 @@ spec:
         {{- end }}
         {{- end }}
     spec:
-      {{- if .Values.controllerManager.imagePullSecrets }}
+      {{- if .Values.controllerManager.container.imagePullSecrets }}
       imagePullSecrets:
-        {{- toYaml .Values.controllerManager.imagePullSecrets | nindent 8 }}
+        {{- toYaml .Values.controllerManager.container.imagePullSecrets | nindent 8 }}
       {{- end }}
       containers:
         - name: manager
@@ -43,10 +43,8 @@ spec:
           {{- end }}
           {{- if .Values.controllerManager.container.env }}
           env:
-            {{- range $key, $value := .Values.controllerManager.container.env }}
-            - name: {{ $key }}
-              value: {{ $value | quote }}
-            {{- end }}
+            {{- toYaml .Values.controllerManager.container.env | nindent 12 }}
+
           {{- end }}
           ports:
             - name: metrics

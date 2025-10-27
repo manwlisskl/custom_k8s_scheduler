@@ -54,6 +54,19 @@ spec:
                     description: Require NodeReady == True
                     type: boolean
                 type: object
+              clusterLatency:
+                properties:
+                  maxAvgMs:
+                    description: Max average cluster RTT in ms (computed by the operator
+                      periodically).
+                    format: int64
+                    type: integer
+                  mode:
+                    enum:
+                    - Hard
+                    - Soft
+                    type: string
+                type: object
               greenEnergy:
                 properties:
                   minPercent:
@@ -66,22 +79,6 @@ spec:
                     - Soft
                     type: string
                 type: object
-              latency:
-                properties:
-                  maxAvgMs:
-                    description: Max average RTT in ms from an anchor to the node
-                      (implementation-defined anchor).
-                    format: int64
-                    type: integer
-                  mode:
-                    enum:
-                    - Hard
-                    - Soft
-                    type: string
-                type: object
-              latencyAnchor:
-                description: Source used to compute latency (impl-defined; e.g., service/pod/ip)
-                type: string
               location:
                 properties:
                   mode:
@@ -107,9 +104,7 @@ spec:
               tiebreaker:
                 description: Tie-breaker when multiple nodes pass hard constraints.
                 enum:
-                - lowest-latency
                 - highest-green
-                - random
                 type: string
             type: object
           status:
@@ -122,9 +117,6 @@ spec:
                       description: availability ratio 0..1 serialized as string
                       pattern: ^(0(\.\d+)?|1(\.0+)?)$
                       type: string
-                    avgLatencyMs:
-                      format: int64
-                      type: integer
                     greenPercent:
                       format: int64
                       type: integer
@@ -151,6 +143,11 @@ spec:
                     description: ratio 0..1 serialized as string
                     pattern: ^(0(\.\d+)?|1(\.0+)?)$
                     type: string
+                  avgLatencyMs:
+                    description: 'New: operator’s last measured cluster avg latency
+                      (ms) over the window.'
+                    format: int64
+                    type: integer
                 required:
                 - availability
                 type: object

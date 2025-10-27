@@ -5,7 +5,11 @@ controllerManager:
     image:
       repository: gitlab.ithaca.ece.uowm.gr:5050/enact/application-policy-model-validator
       tag: go-operator
-      pullpolicy: Always
+      imagePullPolicy: Always
+    
+    imagePullSecrets:
+      - name: enact-registry 
+
     args:
       - "--leader-elect"
       - "--metrics-bind-address=:8443"
@@ -42,7 +46,7 @@ controllerManager:
     seccompProfile:
       type: RuntimeDefault
   terminationGracePeriodSeconds: 10
-  serviceAccountName: application-policy-model-validator-controller-manager
+  serviceAccountName: appl-controller-manager
 
 # [RBAC]: To enable RBAC (Permissions) configurations
 rbac:

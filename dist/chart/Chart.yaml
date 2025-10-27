@@ -1,5 +1,5 @@
 apiVersion: v2
-name: application-policy-model-validator
+name: appl
 description: A Helm chart to distribute the project application-policy-model-validator
 type: application
 version: 0.1.0

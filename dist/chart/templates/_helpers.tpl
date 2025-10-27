@@ -1,50 +1,65 @@
+{{/* =========================================================================
+   Common Helm helpers for this chart (safe for long names, no fullnameOverride)
+   ========================================================================== */}}
+
 {{- define "chart.name" -}}
 {{- if .Chart }}
-  {{- if .Chart.Name }}
+  {{- if .Values.nameOverride }}
+    {{- .Values.nameOverride | trunc 63 | trimSuffix "-" }}
+  {{- else if .Chart.Name }}
     {{- .Chart.Name | trunc 63 | trimSuffix "-" }}
-  {{- else if .Values.nameOverride }}
-    {{ .Values.nameOverride | trunc 63 | trimSuffix "-" }}
   {{- else }}
     application-policy-model-validator
   {{- end }}
 {{- else }}
   application-policy-model-validator
 {{- end }}
-{{- end }}
+{{- end -}}
 
+{{/* Generate a safe fullname based on release and chart name, always truncated to 63 chars */}}
+{{- define "chart.fullname" -}}
+{{- $name := include "chart.name" . -}}
+{{- if contains $name .Release.Name -}}
+{{- .Release.Name | trunc 63 | trimSuffix "-" -}}
+{{- else -}}
+{{- printf "%s-%s" .Release.Name $name | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+{{- end -}}
 
+{{/* Labels for all resources */}}
 {{- define "chart.labels" -}}
-{{- if .Chart.AppVersion -}}
+helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | quote }}
+app.kubernetes.io/managed-by: {{ .Release.Service }}
+app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/name: {{ include "chart.name" . }}
+{{- if .Chart.AppVersion }}
 app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 {{- end }}
-{{- if .Chart.Version }}
-helm.sh/chart: {{ .Chart.Version | quote }}
-{{- end }}
-app.kubernetes.io/name: {{ include "chart.name" . }}
-app.kubernetes.io/instance: {{ .Release.Name }}
-app.kubernetes.io/managed-by: {{ .Release.Service }}
-{{- end }}
+{{- end -}}
 
-
+{{/* Immutable selector labels */}}
 {{- define "chart.selectorLabels" -}}
-app.kubernetes.io/name: {{ include "chart.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
-{{- end }}
+app.kubernetes.io/name: {{ include "chart.name" . }}
+{{- end -}}
 
-
+{{/* Webhook helpers (safe syntax) */}}
 {{- define "chart.hasMutatingWebhooks" -}}
-{{- $hasMutating := false }}
-{{- range . }}
-  {{- if eq .type "mutating" }}
-    $hasMutating = true }}{{- end }}
-{{- end }}
-{{ $hasMutating }}}}{{- end }}
-
+{{- $has := false -}}
+{{- range . -}}
+  {{- if eq .type "mutating" -}}
+    {{- $has = true -}}
+  {{- end -}}
+{{- end -}}
+{{- $has -}}
+{{- end -}}
 
 {{- define "chart.hasValidatingWebhooks" -}}
-{{- $hasValidating := false }}
-{{- range . }}
-  {{- if eq .type "validating" }}
-    $hasValidating = true }}{{- end }}
-{{- end }}
-{{ $hasValidating }}}}{{- end }}
+{{- $has := false -}}
+{{- range . -}}
+  {{- if eq .type "validating" -}}
+    {{- $has = true -}}
+  {{- end -}}
+{{- end -}}
+{{- $has -}}
+{{- end -}}

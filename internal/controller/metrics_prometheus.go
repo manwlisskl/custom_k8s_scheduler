@@ -16,22 +16,17 @@ type PromMetrics struct {
 	Client  *http.Client
 	BaseURL string // e.g. http://prometheus.monitoring.svc:9090
 
-	// Legacy manual override for latency; leave empty to use cilium auto-builder.
-	LatencyQueryTmpl string // e.g. avg_over_time(hubble_flow_rtt_ms{dst_node="%s"}[2m])
-
 	// Green energy query template (still string-templated by nodeName, returns % 0..100).
 	GreenEnergyQueryTmpl string // e.g. avg_over_time(kepler:node_renewable_energy_ratio_percent{node="%s"}[5m])
-
-	// Optional filters for cilium latency metric:
-	LatencyProtocol string
-	LatencyType     string
-	LatencyWindow   string
 
 	AvailabilityWindow string
 
 	// NOTE: these must yield ratios 0..1
 	NodeAvailQueryTmpl    string // default: avg_over_time(up{job="kubelet", node="%s"}[7d])
 	ClusterAvailQueryTmpl string // default: avg(avg_over_time(up{job="kubelet"}[7d]))
+
+	ClusterLatencyQueryTmpl string // e.g. `avg(avg_over_time(cilium_node_connectivity_latency_seconds[%s]))`
+	ClusterLatencyWindow    string // default: "30s"
 }
 
 func NewPromMetricsFromEnv() *PromMetrics {
@@ -42,17 +37,17 @@ func NewPromMetricsFromEnv() *PromMetrics {
 	return &PromMetrics{
 		Client:               &http.Client{Timeout: 5 * time.Second},
 		BaseURL:              base,
-		LatencyQueryTmpl:     getenvDefault("PROM_LATENCY_QUERY", ``),
 		GreenEnergyQueryTmpl: getenvDefault("PROM_GREEN_QUERY", `avg_over_time(kepler:node_renewable_energy_ratio_percent{node="%s"}[5m])`),
 
-		LatencyProtocol:    getenvDefault("PROM_LATENCY_PROTOCOL", ""),
-		LatencyType:        getenvDefault("PROM_LATENCY_TYPE", ""),
-		LatencyWindow:      getenvDefault("PROM_LATENCY_WINDOW", "2m"),
 		AvailabilityWindow: getenvDefault("PROM_AVAIL_WINDOW", "7d"),
 
 		// IMPORTANT: make availability queries return 0..1 ratios, not percents.
 		NodeAvailQueryTmpl:    getenvDefault("PROM_NODE_AVAIL_QUERY", `avg_over_time(up{job="kubelet", node="%s"}[7d])`),
 		ClusterAvailQueryTmpl: getenvDefault("PROM_CLUSTER_AVAIL_QUERY", `avg(avg_over_time(up{job="kubelet"}[7d]))`),
+
+		ClusterLatencyQueryTmpl: getenvDefault("PROM_CLUSTER_LATENCY_QUERY",
+			`avg(avg_over_time(cilium_node_connectivity_latency_seconds[%s]))`),
+		ClusterLatencyWindow: getenvDefault("PROM_CLUSTER_LATENCY_WINDOW", "30s"),
 	}
 }
 
@@ -98,68 +93,6 @@ func getenvDefault(k, def string) string {
 	return def
 }
 
-// NodeLatencyMs returns avg latency (ms) towards the given Kubernetes node.
-func (p *PromMetrics) NodeLatencyMs(ctx context.Context, nodeName, anchor string) (*int64, error) {
-	if p == nil || p.BaseURL == "" {
-		return nil, nil
-	}
-
-	// Legacy/manual path if user supplied a full template.
-	if strings.TrimSpace(p.LatencyQueryTmpl) != "" {
-		q := fmt.Sprintf(p.LatencyQueryTmpl, nodeName)
-		f, err := p.queryScalar(ctx, q)
-		if err != nil {
-			return nil, err
-		}
-		v := int64(f + 0.5)
-		return &v, nil
-	}
-
-	window := p.LatencyWindow
-	if window == "" {
-		window = "2m"
-	}
-
-	// Build selectors (most specific → least)
-	selMostSpecific := p.buildLabelSelector(nodeName, anchor, true, true, true)
-	selNoType := p.buildLabelSelector(nodeName, anchor, true, false, true)
-	selNoProtocol := p.buildLabelSelector(nodeName, anchor, false, true, true)
-	selAnchorOnly := p.buildLabelSelector(nodeName, anchor, false, false, true)
-	selNoAnchor := p.buildLabelSelector(nodeName, "", true, true, false)
-	selNodeOnly := p.buildLabelSelector(nodeName, "", false, false, false)
-
-	selectors := []string{
-		selMostSpecific, selNoType, selNoProtocol, selAnchorOnly, selNoAnchor, selNodeOnly,
-	}
-
-	for _, sel := range selectors {
-		// Average over window, convert seconds → ms
-		q := fmt.Sprintf(`1000 * avg_over_time(cilium_node_connectivity_latency_seconds{%s}[%s])`, sel, window)
-		f, err := p.queryScalar(ctx, q)
-		if err == nil {
-			v := int64(f + 0.5)
-			return &v, nil
-		}
-	}
-
-	// Nothing matched
-	return nil, nil
-}
-
-func (p *PromMetrics) buildLabelSelector(nodeName, anchor string, useProtocol, useType, useAnchor bool) string {
-	parts := []string{fmt.Sprintf(`target_node_name="%s"`, nodeName)}
-	if useAnchor && strings.TrimSpace(anchor) != "" {
-		parts = append(parts, fmt.Sprintf(`source_node_name="%s"`, anchor))
-	}
-	if useProtocol && strings.TrimSpace(p.LatencyProtocol) != "" {
-		parts = append(parts, fmt.Sprintf(`protocol="%s"`, p.LatencyProtocol))
-	}
-	if useType && strings.TrimSpace(p.LatencyType) != "" {
-		parts = append(parts, fmt.Sprintf(`type="%s"`, p.LatencyType))
-	}
-	return strings.Join(parts, ",")
-}
-
 func (p *PromMetrics) NodeGreenPercent(ctx context.Context, nodeName string) (*int64, error) {
 	if p == nil || p.BaseURL == "" {
 		return nil, nil
@@ -196,6 +129,28 @@ func (p *PromMetrics) NodeAvailability(ctx context.Context, nodeName string) (*f
 		f = 1
 	}
 	return &f, nil
+}
+
+func (p *PromMetrics) ClusterAvgLatencyMs(ctx context.Context) (*int64, error) {
+	if p == nil || p.BaseURL == "" {
+		return nil, nil
+	}
+	win := strings.TrimSpace(p.ClusterLatencyWindow)
+	if win == "" {
+		win = "30s"
+	}
+	tmpl := strings.TrimSpace(p.ClusterLatencyQueryTmpl)
+	if tmpl == "" {
+		tmpl = `avg(avg_over_time(cilium_node_connectivity_latency_seconds[%s]))`
+	}
+	// Prom returns seconds → convert to ms in-query
+	q := fmt.Sprintf(`1000 * (%s)`, fmt.Sprintf(tmpl, win))
+	f, err := p.queryScalar(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	v := int64(f + 0.5)
+	return &v, nil
 }
 
 func (p *PromMetrics) queryScalar(ctx context.Context, query string) (float64, error) {
