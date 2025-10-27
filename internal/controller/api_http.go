@@ -21,7 +21,17 @@ const (
 
 func (r *RuntimePolicyReconciler) startHTTPServer() {
 	logger := log.Log.WithName("httpapi")
+
+	// loud marker to prove the function is called
+	logger.Info("initializing HTTP API")
+
 	mux := http.NewServeMux()
+
+	// health ping (easy to test)
+	mux.HandleFunc("/ping", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("pong"))
+	})
 
 	// PUT/POST /api/v1/nodes/{name}/labels
 	mux.HandleFunc("/api/v1/nodes/", func(w http.ResponseWriter, req *http.Request) {
@@ -101,6 +111,7 @@ func (r *RuntimePolicyReconciler) startHTTPServer() {
 		logger.Info("attempting to start HTTP API", "addr", srv.Addr)
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			logger.Error(err, "failed to start HTTP API")
+			// also print to stdout so it’s visible even if logger level is filtered
 			fmt.Println("[ERROR] HTTP API not started:", err)
 		} else {
 			fmt.Println("[INFO] HTTP API started successfully on", srv.Addr)
