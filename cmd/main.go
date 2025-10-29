@@ -178,9 +178,11 @@ func main() {
 		os.Exit(1)
 	}
 
+	setupLog.Info("[main] boot marker A")
 	if os.Getenv("PORT") == "" {
 		_ = os.Setenv("PORT", "8080")
 	}
+	setupLog.Info("[main] about to StartLabelAPIServer")
 	if err := controller.StartLabelAPIServer(); err != nil {
 		setupLog.Error(err, "failed to start label HTTP API")
 		os.Exit(1)
