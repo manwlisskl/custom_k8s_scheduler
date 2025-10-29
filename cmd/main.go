@@ -178,6 +178,37 @@ func main() {
 		os.Exit(1)
 	}
 
+	if os.Getenv("PORT") == "" {
+		_ = os.Setenv("PORT", "8080")
+	}
+	controller.StartLabelAPIServer() // non-blocking goroutine
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080"
+	}
+	setupLog.Info("label HTTP API started", "addr", ":"+port, "route", "/api/v1/nodes/:name/labels")
+	// ------------------------------------------------------------------------
+
+	if err := (&controller.RuntimePolicyReconciler{
+		Client: mgr.GetClient(),
+		Scheme: mgr.GetScheme(),
+	}).SetupWithManager(mgr); err != nil {
+		setupLog.Error(err, "unable to create controller", "controller", "RuntimePolicy")
+		os.Exit(1)
+	}
+
+	// health/ready checks...
+	if err := mgr.AddHealthzCheck("healthz", healthz.Ping); err != nil { /* ... */
+	}
+	if err := mgr.AddReadyzCheck("readyz", healthz.Ping); err != nil { /* ... */
+	}
+
+	setupLog.Info("starting manager")
+	if err := mgr.Start(ctrl.SetupSignalHandler()); err != nil {
+		setupLog.Error(err, "problem running manager")
+		os.Exit(1)
+	}
+
 	if err := (&controller.RuntimePolicyReconciler{
 		Client: mgr.GetClient(),
 		Scheme: mgr.GetScheme(),

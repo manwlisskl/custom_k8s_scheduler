@@ -333,7 +333,6 @@ func formatRatioStr(f float64) string {
 }
 
 func (r *RuntimePolicyReconciler) SetupWithManager(mgr ctrl.Manager) error {
-	StartLabelAPIServer()
 	mp := NewPromMetricsFromEnv()
 	if mp != nil {
 		r.Metrics = mp
