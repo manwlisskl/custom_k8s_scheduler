@@ -1,4 +1,3 @@
-// labels_api.go
 package controller
 
 import (
@@ -148,6 +147,8 @@ func registerLabelRoutes(r *gin.Engine, client kubernetes.Interface) {
 
 // StartLabelAPIServer boots a minimal Gin server on :8080 in a goroutine.
 func StartLabelAPIServer() error {
+
+	log.Printf("[labels_api] StartLabelAPIServer: entered")
 	cfg, err := rest.InClusterConfig()
 	if err != nil {
 		return fmt.Errorf("label API: in-cluster config failed: %w", err)
