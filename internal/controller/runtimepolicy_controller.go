@@ -6,7 +6,6 @@ import (
 	"math"
 	"sort"
 	"strconv"
-	"strings"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -142,21 +141,6 @@ func (r *RuntimePolicyReconciler) nodeSnapshot(ctx context.Context, n *corev1.No
 	ns := enacteuv1alpha1.NodeMetricsSnapshot{
 		Name:  n.Name,
 		Ready: isNodeReady(*n),
-	}
-
-	// Region / Zone: labels only
-	if v := strings.TrimSpace(n.Labels[LabelRegion]); v != "" {
-		ns.Region = v
-	}
-	if v := strings.TrimSpace(n.Labels[LabelZone]); v != "" {
-		ns.Zone = v
-	}
-
-	// Green ratio: label only
-	if gr := strings.TrimSpace(n.Labels[LabelGreenRatio]); gr != "" {
-		if f, err := strconv.ParseFloat(gr, 64); err == nil && f >= 0 && f <= 1 {
-			ns.GreenRatio = formatRatioPtr(&f) // stored as *string ("0.xxx")
-		}
 	}
 
 	// Availability: provider if available, else Ready fallback
@@ -349,15 +333,13 @@ func formatRatioStr(f float64) string {
 }
 
 func (r *RuntimePolicyReconciler) SetupWithManager(mgr ctrl.Manager) error {
+	StartLabelAPIServer()
 	mp := NewPromMetricsFromEnv()
 	if mp != nil {
 		r.Metrics = mp
 	} else if r.Metrics == nil {
 		r.Metrics = NoopMetrics{}
 	}
-
-	//start the http api
-	r.startHTTPServer()
 
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&enacteuv1alpha1.RuntimePolicy{}).
