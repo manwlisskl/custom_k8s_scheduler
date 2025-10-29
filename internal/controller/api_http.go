@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"strings"
@@ -146,31 +147,43 @@ func registerLabelRoutes(r *gin.Engine, client kubernetes.Interface) {
 }
 
 // StartLabelAPIServer boots a minimal Gin server on :8080 in a goroutine.
-func StartLabelAPIServer() {
+func StartLabelAPIServer() error {
 	cfg, err := rest.InClusterConfig()
 	if err != nil {
-		log.Printf("label API: failed to get in-cluster config: %v", err)
-		return
+		return fmt.Errorf("label API: in-cluster config failed: %w", err)
 	}
 	cs, err := kubernetes.NewForConfig(cfg)
 	if err != nil {
-		log.Printf("label API: failed to create clientset: %v", err)
-		return
+		return fmt.Errorf("label API: clientset failed: %w", err)
 	}
 
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()
 	r.Use(gin.Recovery())
-	registerLabelRoutes(r, cs)
+	registerLabelRoutes(r, cs) // your existing route registrar
 
-	addr := ":8080"
-	if p := os.Getenv("PORT"); p != "" {
-		addr = ":" + p
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080"
 	}
+	addr := ":" + port
 
+	// Bind first so we *know* it's listening
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return fmt.Errorf("label API: listen %s failed: %w", addr, err)
+	}
+	log.Printf("label HTTP API listening on %s route=/api/v1/nodes/:name/labels", addr)
+
+	srv := &http.Server{
+		Handler:           r,
+		ReadHeaderTimeout: 5 * time.Second,
+	}
 	go func() {
-		if err := r.Run(addr); err != nil {
-			log.Fatalf("label API server failed: %v", err)
+		if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
+			log.Fatalf("label API server error: %v", err)
 		}
 	}()
+	return nil
+
 }

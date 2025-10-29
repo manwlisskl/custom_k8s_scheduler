@@ -181,12 +181,11 @@ func main() {
 	if os.Getenv("PORT") == "" {
 		_ = os.Setenv("PORT", "8080")
 	}
-	controller.StartLabelAPIServer() // non-blocking goroutine
-	port := os.Getenv("PORT")
-	if port == "" {
-		port = "8080"
+	if err := controller.StartLabelAPIServer(); err != nil {
+		setupLog.Error(err, "failed to start label HTTP API")
+		os.Exit(1)
 	}
-	setupLog.Info("label HTTP API started", "addr", ":"+port, "route", "/api/v1/nodes/:name/labels")
+	setupLog.Info("label HTTP API started", "addr", ":8080", "route", "/api/v1/nodes/:name/labels")
 	// ------------------------------------------------------------------------
 
 	if err := (&controller.RuntimePolicyReconciler{
