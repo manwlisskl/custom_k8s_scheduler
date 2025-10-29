@@ -54,6 +54,7 @@ func init() {
 
 // nolint:gocyclo
 func main() {
+	setupLog.Info("[main] BOOT MARKER", "ts", os.Getenv("APP_TAG"))
 	var metricsAddr string
 	var metricsCertPath, metricsCertName, metricsCertKey string
 	var webhookCertPath, webhookCertName, webhookCertKey string
