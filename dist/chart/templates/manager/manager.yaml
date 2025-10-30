@@ -38,8 +38,8 @@ spec:
             - {{ . }}
             {{- end }}
           image: {{ .Values.controllerManager.container.image.repository }}:{{ .Values.controllerManager.container.image.tag }}
-          {{- if .Values.controllerManager.container.imagePullPolicy }}
-          imagePullPolicy: {{ .Values.controllerManager.container.imagePullPolicy }}
+          {{- if .Values.controllerManager.container.image.imagePullPolicy }}
+          imagePullPolicy: {{ .Values.controllerManager.container.image.imagePullPolicy }}
           {{- end }}
           {{- if .Values.controllerManager.container.env }}
           env:

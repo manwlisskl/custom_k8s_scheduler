@@ -6,6 +6,7 @@ import (
 	"math"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -21,6 +22,12 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	enacteuv1alpha1 "gitlab.ithaca.ece.uowm.gr/enact/application-policy-model-validator/api/v1alpha1"
+)
+
+const (
+	LabelGreenRatio = "enact.eu/green-ratio"
+	LabelRegion     = "enact.eu/region"
+	LabelZone       = "enact.eu/zone"
 )
 
 type RuntimePolicyReconciler struct {
@@ -143,6 +150,18 @@ func (r *RuntimePolicyReconciler) nodeSnapshot(ctx context.Context, n *corev1.No
 		Ready: isNodeReady(*n),
 	}
 
+	if v := strings.TrimSpace(n.Labels[LabelRegion]); v != "" {
+		ns.Region = v
+	}
+	if v := strings.TrimSpace(n.Labels[LabelZone]); v != "" {
+		ns.Zone = v
+	}
+	if gr := strings.TrimSpace(n.Labels[LabelGreenRatio]); gr != "" {
+		if f, err := strconv.ParseFloat(gr, 64); err == nil && f >= 0 && f <= 1 {
+			ns.GreenRatio = formatRatioPtr(&f) // store as *string "0.xxx"
+		}
+	}
+
 	// Availability: provider if available, else Ready fallback
 	if r.Metrics != nil {
 		if tap, ok := r.Metrics.(TimeAvailabilityProvider); ok {
@@ -237,6 +256,11 @@ func applyHard(
 	}
 
 	if len(out) == 0 {
+		if spec.GreenEnergy != nil &&
+			spec.GreenEnergy.Mode == enacteuv1alpha1.Hard &&
+			spec.GreenEnergy.MinRatio != nil {
+			return out, fmt.Sprintf("no candidates: missing %s >= %s", LabelGreenRatio, *spec.GreenEnergy.MinRatio)
+		}
 		return out, "no candidates passed hard constraints"
 	}
 	return out, "filtered and sorted; selected first per tiebreaker"

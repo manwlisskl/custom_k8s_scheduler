@@ -34,8 +34,6 @@ var protectedPrefixes = []string{
 	"beta.kubernetes.io/",
 }
 
-func init() { log.Printf("[labels_api] package init: compiled") }
-
 func isProtectedKey(key string) bool {
 	for _, p := range protectedPrefixes {
 		if strings.HasPrefix(key, p) {
