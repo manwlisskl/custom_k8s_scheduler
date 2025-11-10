@@ -38,6 +38,19 @@ spec:
           spec:
             description: RuntimePolicySpec defines the desired state of RuntimePolicy
             properties:
+              appLabels:
+                additionalProperties:
+                  type: string
+                description: Arbitrary workload labels for documentation/UI only (not
+                  used by controller).
+                type: object
+              appNamespace:
+                description: |-
+                  (Decorative) Namespace of the application this policy refers to.
+                  Not used by the controller logic.
+                maxLength: 63
+                pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
+                type: string
               availability:
                 description: Constraints
                 properties:

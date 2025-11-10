@@ -77,6 +77,16 @@ type RuntimePolicySpec struct {
 	// +kubebuilder:validation:Enum=highest-green
 	// +optional
 	Tiebreaker string `json:"tiebreaker,omitempty"`
+	// Arbitrary workload labels for documentation/UI only (not used by controller).
+	// +optional
+	AppLabels map[string]string `json:"appLabels,omitempty"`
+
+	// (Decorative) Namespace of the application this policy refers to.
+	// Not used by the controller logic.
+	// +kubebuilder:validation:MaxLength=63
+	// +kubebuilder:validation:Pattern=`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`
+	// +optional
+	AppNamespace string `json:"appNamespace,omitempty"`
 }
 
 type NodeMetricsSnapshot struct {
