@@ -13,9 +13,7 @@ before_script:
   - echo "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
   - docker buildx create --use --name gitlab-builder || docker buildx use gitlab-builder
   - docker buildx inspect --bootstrap
-  # Decide tag name like your old push_image job:
-  # - if CI_COMMIT_TAG is set -> use it
-  # - else -> use branch name
+  # Decide tag name: tag name if CI_COMMIT_TAG exists, else branch name
   - |
     if [ -n "$CI_COMMIT_TAG" ]; then
       REF_NAME="$CI_COMMIT_TAG"
@@ -33,11 +31,7 @@ before_script:
 build_appl_amd64:
   stage: build
   script:
-    - docker buildx build \
-        --platform linux/amd64 \
-        -t "$CI_REGISTRY/enact/application-policy-model-validator:${SAFE_REF_NAME}-appl-amd64" \
-        . \
-        --push
+    - docker buildx build --platform linux/amd64 -t "$CI_REGISTRY/enact/application-policy-model-validator:${SAFE_REF_NAME}-appl-amd64" . --push
   only:
     - branches
     - tags
@@ -46,16 +40,12 @@ build_appl_amd64:
 build_appl_arm64:
   stage: build
   script:
-    - docker buildx build \
-        --platform linux/arm64 \
-        -t "$CI_REGISTRY/enact/application-policy-model-validator:${SAFE_REF_NAME}-appl-arm64" \
-        . \
-        --push
+    - docker buildx build --platform linux/arm64 -t "$CI_REGISTRY/enact/application-policy-model-validator:${SAFE_REF_NAME}-appl-arm64" . --push
   only:
     - branches
     - tags
 
-# Create multi-arch manifest that points to both
+# Create multi-arch manifest pointing to the two arch-specific images
 manifest_appl:
   stage: manifest
   needs:
