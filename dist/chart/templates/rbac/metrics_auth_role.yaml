@@ -20,7 +20,7 @@
 #    Dimitrios Pliatsios - developer, Dockerfile testing
 #    Panagiotis Sarigiannidis - academic supervision
 
-{- if and .Values.rbac.enable .Values.metrics.enable }}
+{{- if and .Values.rbac.enable .Values.metrics.enable }}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
