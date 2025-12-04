@@ -30,6 +30,7 @@ before_script:
 
 build_appl:
   stage: build
+  timeout: 30m
   script:
     - docker buildx build --platform linux/amd64,linux/arm64 -t "$CI_REGISTRY/enact/application-policy-model-validator:${SAFE_REF_NAME}-appl" . --push
   only:
