@@ -64,6 +64,22 @@ type GPURequest struct {
 	Memory string `json:"memory,omitempty"`
 }
 
+type CPUConstraint struct {
+	// +optional
+	Min string `json:"min,omitempty"`
+
+	// +optional
+	Max string `json:"max,omitempty"`
+}
+
+type MemoryConstraint struct {
+	// +optional
+	Min string `json:"min,omitempty"`
+
+	// +optional
+	Max string `json:"max,omitempty"`
+}
+
 type LocationConstraint struct {
 	// Match any of these regions/zones (standard topology labels) if provided.
 	// +optional
@@ -100,10 +116,10 @@ type RuntimePolicySpec struct {
 	NodeSelector map[string]string `json:"nodeSelector,omitempty"`
 
 	// +optional
-	CPU string `json:"cpu,omitempty"`
+	CPU *CPUConstraint `json:"cpu,omitempty"`
 
 	// +optional
-	Memory string `json:"memory,omitempty"`
+	Memory *MemoryConstraint `json:"memory,omitempty"`
 
 	// +optional
 	GPU *GPURequest `json:"gpu,omitempty"`
