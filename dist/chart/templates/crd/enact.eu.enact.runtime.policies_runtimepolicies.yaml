@@ -68,24 +68,36 @@ spec:
               description: RuntimePolicySpec defines the desired state of RuntimePolicy
               type: object
               properties:
-                # --- NEW (decorative) FIELDS ---
-                appLabels:
-                  description: Arbitrary workload labels for documentation/UI only (not used by controller).
+                nodeSelector:
                   type: object
                   additionalProperties:
                     type: string
-                appNamespace:
-                  description: |
-                    (Decorative) Namespace of the application this policy refers to.
-                    Not used by the controller logic.
+
+                cpu:
                   type: string
-                  maxLength: 63
-                  pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
-                # --- EXISTING FIELDS BELOW ---
-                availability:
-                  description: Constraints for node and cluster availability
+
+                memory:
+                  type: string
+
+                gpu:
                   type: object
                   properties:
+                    model:
+                      description: |
+                        If specified, AC must find a node with this exact capability (future logic).
+                        For now: stored as-is in the CR.
+                      type: string
+                    memory:
+                      description: 'For now: stored as-is in the CR (e.g., "40Gi")'
+                      type: string
+
+                availability:
+                  description: 'NOTE: json tags must be lowerCamelCase; changed to strings with regex 0..1.'
+                  type: object
+                  properties:
+                    requireReady:
+                      description: Require NodeReady == True
+                      type: boolean
                     clusterAvailability:
                       description: Cluster availability minimum [0..1] as string
                       pattern: ^(0(\.\d+)?|1(\.0+)?)$
@@ -94,19 +106,23 @@ spec:
                       description: Minimum per-node availability over the lookback window (ratio 0..1) as string
                       pattern: ^(0(\.\d+)?|1(\.0+)?)$
                       type: string
-                    requireReady:
-                      description: Require NodeReady == True
-                      type: boolean
-                clusterLatency:
+
+                location:
                   type: object
                   properties:
-                    maxAvgMs:
-                      description: Max average cluster RTT in ms (computed by the operator periodically).
-                      format: int64
-                      type: integer
+                    regions:
+                      description: Match any of these regions/zones (standard topology labels) if provided.
+                      type: array
+                      items:
+                        type: string
+                    zones:
+                      type: array
+                      items:
+                        type: string
                     mode:
                       enum: ["Hard", "Soft"]
                       type: string
+
                 greenEnergy:
                   type: object
                   properties:
@@ -117,29 +133,37 @@ spec:
                     mode:
                       enum: ["Hard", "Soft"]
                       type: string
-                location:
+
+                clusterLatency:
                   type: object
                   properties:
+                    maxAvgMs:
+                      description: Max average cluster RTT in ms (computed by the operator periodically).
+                      format: int64
+                      type: integer
                     mode:
                       enum: ["Hard", "Soft"]
                       type: string
-                    regions:
-                      description: Match any of these regions/zones (from node labels)
-                      type: array
-                      items:
-                        type: string
-                    zones:
-                      type: array
-                      items:
-                        type: string
-                nodeSelector:
-                  type: object
-                  additionalProperties:
-                    type: string
+
                 tiebreaker:
                   description: Tie-breaker when multiple nodes pass hard constraints.
                   enum: ["highest-green"]
                   type: string
+
+                appLabels:
+                  description: Arbitrary workload labels for documentation/UI only (not used by controller).
+                  type: object
+                  additionalProperties:
+                    type: string
+
+                appNamespace:
+                  description: |
+                    (Decorative) Namespace of the application this policy refers to.
+                    Not used by the controller logic.
+                  type: string
+                  maxLength: 63
+                  pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
+
             status:
               description: RuntimePolicyStatus defines the observed state of RuntimePolicy.
               type: object
@@ -150,14 +174,6 @@ spec:
                     type: object
                     required: ["name", "ready"]
                     properties:
-                      availability:
-                        description: Availability ratio 0..1 serialized as string
-                        pattern: ^(0(\.\d+)?|1(\.0+)?)$
-                        type: string
-                      greenRatio:
-                        description: Green ratio 0..1 serialized as string (from label)
-                        pattern: ^(0(\.\d+)?|1(\.0+)?)$
-                        type: string
                       name:
                         type: string
                       ready:
@@ -166,22 +182,33 @@ spec:
                         type: string
                       zone:
                         type: string
-                chosenCluster:
-                  type: string
+                      greenRatio:
+                        description: green ratio 0..1 serialized as string (from label)
+                        pattern: ^(0(\.\d+)?|1(\.0+)?)$
+                        type: string
+                      availability:
+                        description: availability ratio 0..1 serialized as string
+                        pattern: ^(0(\.\d+)?|1(\.0+)?)$
+                        type: string
+
                 chosenNode:
                   type: string
+                chosenCluster:
+                  type: string
+
                 cluster:
                   type: object
                   required: ["availability"]
                   properties:
                     availability:
-                      description: Cluster availability ratio 0..1 serialized as string
+                      description: ratio 0..1 serialized as string
                       pattern: ^(0(\.\d+)?|1(\.0+)?)$
                       type: string
                     avgLatencyMs:
-                      description: Operator’s last measured cluster avg latency (ms) over the window.
+                      description: 'New: operator’s last measured cluster avg latency (ms) over the window.'
                       format: int64
                       type: integer
+
                 conditions:
                   type: array
                   x-kubernetes-list-type: map
@@ -213,8 +240,8 @@ spec:
                         maxLength: 316
                         pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
                         type: string
+
                 reason:
-                  description: Human readable explanation
                   type: string
       subresources:
         status: {}

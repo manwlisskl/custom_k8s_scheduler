@@ -52,8 +52,9 @@ manifest_appl:
     - build_appl_amd64
     - build_appl_arm64
   script:
-    - docker buildx imagetools create \
-        -t "$CI_REGISTRY/enact/application-policy-model-validator:${SAFE_REF_NAME}-appl" \
+    - |
+       docker buildx imagetools create \
+        --tag "$CI_REGISTRY/enact/application-policy-model-validator:${SAFE_REF_NAME}-appl" \
         "$CI_REGISTRY/enact/application-policy-model-validator:${SAFE_REF_NAME}-appl-amd64" \
         "$CI_REGISTRY/enact/application-policy-model-validator:${SAFE_REF_NAME}-appl-arm64"
   only:

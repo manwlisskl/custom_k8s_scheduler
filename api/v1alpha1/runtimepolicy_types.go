@@ -53,6 +53,17 @@ type AvailabilityConstraint struct {
 	NodeAvailability *string `json:"nodeAvailability,omitempty"`
 }
 
+type GPURequest struct {
+	// If specified, AC must find a node with this exact capability (future logic).
+	// For now: stored as-is in the CR.
+	// +optional
+	Model string `json:"model,omitempty"`
+
+	// For now: stored as-is in the CR (e.g., "40Gi")
+	// +optional
+	Memory string `json:"memory,omitempty"`
+}
+
 type LocationConstraint struct {
 	// Match any of these regions/zones (standard topology labels) if provided.
 	// +optional
@@ -88,7 +99,15 @@ type RuntimePolicySpec struct {
 	// +optional
 	NodeSelector map[string]string `json:"nodeSelector,omitempty"`
 
-	// Constraints
+	// +optional
+	CPU string `json:"cpu,omitempty"`
+
+	// +optional
+	Memory string `json:"memory,omitempty"`
+
+	// +optional
+	GPU *GPURequest `json:"gpu,omitempty"`
+
 	// +optional
 	Availability *AvailabilityConstraint `json:"availability,omitempty"`
 	// +optional

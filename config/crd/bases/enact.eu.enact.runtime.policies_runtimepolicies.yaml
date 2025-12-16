@@ -1,25 +1,3 @@
-# Copyright (c) 2025 UOWM
-# 
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-# 
-#     http://www.apache.org/licenses/LICENSE-2.0
-# 
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-# 
-# SPDX-License-Identifier: Apache-2.0
-# 
-# Contributors:
-#    Athanasios Liatifis - lead developer, quality checks
-#    Emmanouil Skoularikis - developer, initial Dockerfile setup
-#    Dimitrios Pliatsios - developer, Dockerfile testing
-#    Panagiotis Sarigiannidis - academic supervision
-
 ---
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
@@ -74,7 +52,8 @@ spec:
                 pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
                 type: string
               availability:
-                description: Constraints
+                description: 'NOTE: json tags must be lowerCamelCase; changed to strings
+                  with regex 0..1.'
                 properties:
                   clusterAvailability:
                     description: Cluster availability minimum [0..1] as string
@@ -100,6 +79,19 @@ spec:
                     enum:
                     - Hard
                     - Soft
+                    type: string
+                type: object
+              cpu:
+                type: string
+              gpu:
+                properties:
+                  memory:
+                    description: 'For now: stored as-is in the CR (e.g., "40Gi")'
+                    type: string
+                  model:
+                    description: |-
+                      If specified, AC must find a node with this exact capability (future logic).
+                      For now: stored as-is in the CR.
                     type: string
                 type: object
               greenEnergy:
@@ -133,6 +125,8 @@ spec:
                       type: string
                     type: array
                 type: object
+              memory:
+                type: string
               nodeSelector:
                 additionalProperties:
                   type: string
