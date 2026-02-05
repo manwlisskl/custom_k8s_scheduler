@@ -41,14 +41,17 @@ The project allows for easy deployment using **Helm**. The chart includes all ne
     cd /application-policy-model-validator/dist/chart
     ```
 
+2.  Install the chart (this installs the Controller and CRDs together):
+    ```sh
     helm upgrade --install {release-name} . \
     --namespace {namespace} {--create-namespace} \
     --set env.PROM_URL=http://{prometheus-service-name}:{prometheus-service-port}
     ```
     
 3.  Verify the installation:
-    
-    
+    ```sh
+    kubectl get pods -n {namespace}
+    ```
 
 Configuration is managed via the Helm chart's `values.yaml`. You can override these values during installation using `--set` or by providing a custom values file.
 
