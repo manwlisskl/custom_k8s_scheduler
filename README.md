@@ -113,17 +113,10 @@ spec:
 
 Apply it:
 ```sh
-kubectl apply -f my-policy.yaml
-```
 
 Check the status to see the chosen node:
 ```sh
-kubectl get runtimepolicy critical-green-workload -o yaml
-```
-
-### Using the Label API
-
-The controller exposes an HTTP API (default port 8080) to update node labels. This is useful for external agents pushing dynamic metrics (like current solar output) to node labels.
+kubectl get runtimepolicy {policy-name} -o yaml
 
 **Update endpoint:** `POST /api/v1/nodes/:name/labels`
 
