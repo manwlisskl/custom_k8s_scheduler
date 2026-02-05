@@ -121,7 +121,7 @@ kubectl get runtimepolicy {policy-name} -o yaml
 
 ### Using the Label API
 
-The controller exposes an HTTP API (default port 8080) to update node labels. This is useful for external agents pushing dynamic metrics (like current solar output) to node labels.
+The controller exposes an HTTP API (default port 8080) to update node labels.
 
 **Example Request:**
 ```bash
