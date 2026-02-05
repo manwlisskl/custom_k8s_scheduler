@@ -5,7 +5,7 @@ This project has received funding from the European Union’s “Horizon Europe�
 
 It consists of two main components:
 1.  **Policy Controller**: A Kubernetes Controller that reconciles `RuntimePolicy` custom resources, evaluating nodes against defined constraints and selecting the optimal candidate (e.g., the "greenest" node).
-2.  **Label API**: A sidecar HTTP service that allows for dynamic, programmatic updates to node labels, facilitating external systems to update node metadata (like real-time green energy ratios) easily.
+2.  **Label API**: The Label API is a service running alongside the Controller. It provides a direct mechanism to dynamically add, update, or remove labels on Kubernetes nodes via standard HTTP requests, facilitating external systems and administrators/users to update node metadata (like real-time green energy ratios) easily.
 
 ## Key Features
 
@@ -21,7 +21,7 @@ It consists of two main components:
 -   **Soft Constraints**: Soft constraints are used to score and rank eligible nodes when multiple candidates are available.
 -   **Smart Tie-Breaking**: Automatically indicate the best node among valid candidates (e.g., `tiebreaker: highest-green`).
 -   **Prometheus Integration**: Fetches real-time metrics (like latency and historic availability) directly from a Prometheus instance.
--   **Dynamic Labeling API**: A REST interface to update node labels without needing direct `kubectl` access.
+-   **Label API**: A REST interface to update node labels without needing direct `kubectl` access.
 
 ## Dependencies
 
@@ -54,8 +54,6 @@ The project allows for easy deployment using **Helm**. The chart includes all ne
     ```
 
 Configuration is managed via the Helm chart's `values.yaml`. You can override these values during installation using `--set` or by providing a custom values file.
-
-## Usage
 
 ### Defining a RuntimePolicy
 
@@ -132,31 +130,19 @@ Check the status to see the chosen node:
 kubectl get runtimepolicy {policy-name} -o yaml
 ```
 
-### Using the Label API
+###  Label API
 
-**1. What is it**
-```sh
-The Label API is a dedicated RESTful service running alongside the Controller. It provides a direct mechanism to dynamically add, update, or remove labels on Kubernetes nodes via standard HTTP requests.
 ```
+1. Label nodes so the policy can match the node labels defined in it. Kubernetes node labels are the primary source of truth for the Controller's decision-making.
 
-**2. Why do we need it**
-```sh
-Label nodes so the policy can match the node labels defined in it. Kubernetes node labels are the primary source of truth for the Controller's decision-making.
+2. The controller exposes an HTTP API (default port 8080) to update node labels. Administrators/users can send HTTP `POST` requests to the API to modify labels for a specific node. The request body allows you to specify labels to add and remove in a single operation. See example below.
 ```
-
-**3. How to use it**
-```sh
-External agents can send HTTP `POST` requests to the API (exposed on default port 8080) to modify labels for a specific node. The request body allows you to specify labels to add and remove in a single operation. See example below.
-```
-
-The controller exposes an HTTP API (default port 8080) to update node labels.
-
 
 **Example Request:**
 The following example adds labels for a node and removes an outdated label:
 
 ```bash
-curl -X POST http://<service-name>.<namespace>.svc.cluster.local:8080/api/v1/nodes/{node-name}/labels \
+curl -X POST http://<service-api-name>.<namespace>.svc.cluster.local:8080/api/v1/nodes/{node-name}/labels \
   -H "Content-Type: application/json" \
   -d '{
     "add": {
