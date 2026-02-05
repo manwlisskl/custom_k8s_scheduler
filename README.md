@@ -47,7 +47,7 @@ The project allows for easy deployment using **Helm**. The chart includes all ne
     --namespace {namespace} {--create-namespace} \
     --set env.PROM_URL=http://{prometheus-service-name}:{prometheus-service-port}
     ```
-    
+
 3.  Verify the installation:
     ```sh
     kubectl get pods -n {namespace}
@@ -109,12 +109,16 @@ spec:
 
 Apply it:
 ```sh
+   kubectl apply -f {policy-name}.yaml
 
 Check the status to see the chosen node:
 ```sh
 kubectl get runtimepolicy {policy-name} -o yaml
+```
 
-**Update endpoint:** `POST /api/v1/nodes/:name/labels`
+### Using the Label API
+
+The controller exposes an HTTP API (default port 8080) to update node labels. This is useful for external agents pushing dynamic metrics (like current solar output) to node labels.
 
 **Example Request:**
 ```bash
