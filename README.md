@@ -51,7 +51,7 @@ The project allows for easy deployment using **Helm**. The chart includes all ne
 3.  Verify the installation:
     ```sh
     kubectl get pods -n enact
-    
+    ```
 
 > **Note:** The CRDs are managed by the Helm chart. If you uninstall the chart, the CRDs may remain or be removed depending on the `crd.keep` value in `values.yaml`.
 
