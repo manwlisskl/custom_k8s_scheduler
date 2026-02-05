@@ -110,7 +110,7 @@ spec:
 Apply it:
 
 ```sh
-   kubectl apply -f {policy-name}.yaml
+   kubectl apply -f {policy-file-name}.yaml
 ```
 
 Check the status to see the chosen node:
