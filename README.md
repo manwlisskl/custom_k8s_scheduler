@@ -19,7 +19,7 @@ It consists of two main components:
     -   **Node Selector**: Select nodes based on specific labels.
 -   **Hard Constraints**: Hard constraints act as strict filters that a node must satisfy to be considered.
 -   **Soft Constraints**: Soft constraints are used to score and rank eligible nodes when multiple candidates are available.
--   **Smart Tie-Breaking**: Automatically select the best node among valid candidates (e.g., `tiebreaker: highest-green`).
+-   **Smart Tie-Breaking**: Automatically indicate the best node among valid candidates (e.g., `tiebreaker: highest-green`).
 -   **Prometheus Integration**: Fetches real-time metrics (like latency and historic availability) directly from a Prometheus instance.
 -   **Dynamic Labeling API**: A REST interface to update node labels without needing direct `kubectl` access.
 
