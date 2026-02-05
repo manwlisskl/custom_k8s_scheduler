@@ -134,14 +134,20 @@ kubectl get runtimepolicy {policy-name} -o yaml
 
 ### Using the Label API
 
-**1. What is it**
+**1. What is it.**
+```bash
 The Label API is a dedicated RESTful service running alongside the Controller. It provides a direct mechanism to dynamically add, update, or remove labels on Kubernetes nodes via standard HTTP requests.
+```
 
-**2. Why do we need it**
+**2. Why do we need it.**
+```bash
 Label nodes so the policy can match the node labels defined in it. Kubernetes node labels are the primary source of truth for the Controller's decision-making.
+```
 
-**3. How to use it**
+**3. How to use it.**
+```bash
 External agents can send HTTP `POST` requests to the API (exposed on default port **8080**) to modify labels for a specific node. The request body allows you to specify labels to **add** and **remove** in a single operation.
+```
 
 The controller exposes an HTTP API (default port 8080) to update node labels.
 
