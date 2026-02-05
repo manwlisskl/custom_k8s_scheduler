@@ -131,7 +131,7 @@ The controller exposes an HTTP API (default port 8080) to update node labels. Th
 
 **Example Request:**
 ```bash
-curl -X POST http://localhost:8080/api/v1/nodes/worker-node-1/labels \
+curl -X POST http://localhost:8080/api/v1/nodes/{node-name}/labels \
   -H "Content-Type: application/json" \
   -d '{
     "add": {
