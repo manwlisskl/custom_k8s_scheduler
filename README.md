@@ -43,15 +43,15 @@ The project allows for easy deployment using **Helm**. The chart includes all ne
 
 2.  Install the chart (this installs the Controller and CRDs together):
     ```sh
-helm upgrade --install rpmv ./charts/rpmv \
-  --namespace {namespace} {--create-namespace} \
-  --set env.PROM_URL=http://{prometheus-service-name}:{prometheus-service-port}
+    helm upgrade --install rpmv ./charts/rpmv \
+    --namespace {namespace} {--create-namespace} \
+    --set env.PROM_URL=http://{prometheus-service-name}:{prometheus-service-port}
     ```
 
 3.  Verify the installation:
     ```sh
     kubectl get pods -n enact
-    ```
+    
 
 > **Note:** The CRDs are managed by the Helm chart. If you uninstall the chart, the CRDs may remain or be removed depending on the `crd.keep` value in `values.yaml`.
 
