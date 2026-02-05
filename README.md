@@ -144,11 +144,4 @@ curl -X POST http://localhost:8080/api/v1/nodes/worker-node-1/labels \
   }'
 ```
 
----
 
-## Development & Contribution
-
-## License
-
-Copyright 2025 UOWM.
-Licensed under the Apache License, Version 2.0.
