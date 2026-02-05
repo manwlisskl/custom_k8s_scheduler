@@ -108,10 +108,13 @@ spec:
 ```
 
 Apply it:
+
 ```sh
    kubectl apply -f {policy-name}.yaml
+```
 
 Check the status to see the chosen node:
+
 ```sh
 kubectl get runtimepolicy {policy-name} -o yaml
 ```
