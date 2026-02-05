@@ -74,8 +74,6 @@ metadata:
 spec:
   nodeSelector:
     enact.eu/role: edge
-    enact.eu/region: eu-west-1
-    enact.eu/zone: eu-west-1a
 
   availability:
     requireReady: true
