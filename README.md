@@ -19,7 +19,7 @@ It consists of two main components:
     -   **Node Selector**: Indicate nodes based on specific labels.
 -   **Hard Constraints**: Hard constraints act as strict filters that a node must satisfy to be considered.
 -   **Soft Constraints**: Soft constraints are used to score and rank eligible nodes when multiple candidates are available.
--   **Smart Tie-Breaking**: Automatically select the best node among valid candidates (e.g., `tiebreaker: highest-green`).
+-   **Smart Tie-Breaking**: Automatically indicate the best node among valid candidates (e.g., `tiebreaker: highest-green`).
 -   **Prometheus Integration**: Fetches real-time metrics (like latency and historic availability) directly from a Prometheus instance.
 -   **Dynamic Labeling API**: A REST interface to update node labels without needing direct `kubectl` access.
 
@@ -123,7 +123,7 @@ spec:
 How to apply it:
 
 ```sh
-   kubectl apply -f {policy-name}.yaml
+   kubectl apply -f {policy-file-name}.yaml
 ```
 
 Check the status to see the chosen node:
@@ -142,6 +142,9 @@ The Label API is a dedicated RESTful service running alongside the Controller. I
 
 **3. How to use it?**
 External agents can send HTTP `POST` requests to the API (exposed on default port **8080**) to modify labels for a specific node. The request body allows you to specify labels to **add** and **remove** in a single operation.
+
+The controller exposes an HTTP API (default port 8080) to update node labels.
+
 
 **Example Request:**
 The following example adds labels for a node and removes an outdated label:
