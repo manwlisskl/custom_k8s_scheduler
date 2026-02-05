@@ -1,135 +1,154 @@
-# application-policy-model-validator
-// TODO(user): Add simple overview of use/purpose
+# Application Policy Model Validator
 
-## Description
-// TODO(user): An in-depth paragraph about your project and overview of use
+The **Application Policy Model Validator** is a Kubernetes Operator designed to enforce intelligent application placement policies. It continually validates and selects the best candidate nodes for workloads based on a rich set of runtime constraints, including **availability**, **network latency**, **green energy usage**, and **geographic location**.
+This project has received funding from the European Union’s “Horizon Europe” Programme Under Grant Agreement No 101135423 (ENACT).
 
-## Getting Started
+It consists of two main components:
+1.  **Policy Controller**: A Kubernetes Controller that reconciles `RuntimePolicy` custom resources, evaluating nodes against defined constraints and selecting the optimal candidate (e.g., the "greenest" node).
+2.  **Label API**: A sidecar HTTP service that allows for dynamic, programmatic updates to node labels, facilitating external systems to update node metadata (like real-time green energy ratios) easily.
 
-### Prerequisites
-- go version v1.24.0+
-- docker version 17.03+.
-- kubectl version v1.11.3+.
-- Access to a Kubernetes v1.11.3+ cluster.
+## Key Features
 
-### To Deploy on the cluster
-**Build and push your image to the location specified by `IMG`:**
+-   **Custom Policy Definitions**: Define placement rules using the `RuntimePolicy` CRD.
+-   **Multi-Dimensional Constraints**:
+    -   **Availability**: Enforce minimum cluster or node availability levels (e.g., "99.9%").
+    -   **Network Latency**: Hard or soft limits on average cluster RTT.
+    -   **Green Energy**: Select nodes based on renewable energy availability (Green Ratio).
+    -   **Location**: Restrict workloads to specific regions or zones.
+    -   **Hardware**: basic CPU/Memory/GPU checks (extensible).
+    -   **Node Selector**: Select nodes based on specific labels.
+-   **Hard Constraints**: Hard constraints act as strict filters that a node must satisfy to be considered.
+-   **Soft Constraints**: Soft constraints are used to score and rank eligible nodes when multiple candidates are available.
+-   **Smart Tie-Breaking**: Automatically select the best node among valid candidates (e.g., `tiebreaker: highest-green`).
+-   **Prometheus Integration**: Fetches real-time metrics (like latency and historic availability) directly from a Prometheus instance.
+-   **Dynamic Labeling API**: A REST interface to update node labels without needing direct `kubectl` access.
 
-```sh
-make docker-build docker-push IMG=<some-registry>/application-policy-model-validator:tag
+## Dependencies
+
+-   **Kubernetes**: v1.23+ recommended.
+-   **Prometheus**: Required for latency and availability-based metrics.
+-   **Helm**: v3+ (for deployment).
+
+
+### 1. Deployment
+
+The project allows for easy deployment using **Helm**. The chart includes all necessary components, including the Controller, RBAC roles, and the Custom Resource Definitions (CRDs).
+
+**Deploy the Chart:**
+
+1.  Navigate to the chart directory:
+    ```sh
+    cd /application-policy-model-validator/dist/chart
+    ```
+
+2.  Install the chart (this installs the Controller and CRDs together):
+    ```sh
+helm upgrade --install rpmv ./charts/rpmv \
+  --namespace {namespace} {--create-namespace} \
+  --set env.PROM_URL=http://{prometheus-service-name}:{prometheus-service-port}
+    ```
+
+3.  Verify the installation:
+    ```sh
+    kubectl get pods -n enact
+    ```
+
+> **Note:** The CRDs are managed by the Helm chart. If you uninstall the chart, the CRDs may remain or be removed depending on the `crd.keep` value in `values.yaml`.
+
+### 2. Configuration
+
+Configuration is managed via the Helm chart's `values.yaml`. You can override these values during installation using `--set` or by providing a custom values file.
+
+## Usage
+
+### Defining a RuntimePolicy
+
+Create a `RuntimePolicy` to find the best node for your application.
+
+```yaml
+apiVersion: enact.eu.enact.runtime.policies/v1alpha1
+kind: RuntimePolicy
+metadata:
+  name: appl-test-1
+  namespace: default
+spec:
+  nodeSelector:
+    enact.eu/role: edge
+    enact.eu/region: eu-west-1
+    enact.eu/zone: eu-west-1a
+
+  availability:
+    requireReady: true
+    clusterAvailability: "0.70"
+    nodeAvailability: "0.70"
+
+  location:
+    mode: Hard
+    regions:
+      - eu-west-1
+    zones:
+      - eu-west-1a
+
+  greenEnergy:
+    minRatio: "0.7"
+    mode: Hard
+
+  clusterLatency:
+    maxAvgMs: 50
+    mode: Soft
+
+  cpu:
+    min: "2"
+    max: "4"
+
+  memory:
+    min: "4Gi"
+    max: "8Gi"
+
+  gpu:
+    model: "NVIDIA A100"
+    memory: "40Gi"
+
+
+  tiebreaker: highest-green
 ```
 
-**NOTE:** This image ought to be published in the personal registry you specified.
-And it is required to have access to pull the image from the working environment.
-Make sure you have the proper permission to the registry if the above commands don’t work.
-
-**Install the CRDs into the cluster:**
-
+Apply it:
 ```sh
-make install
+kubectl apply -f my-policy.yaml
 ```
 
-**Deploy the Manager to the cluster with the image specified by `IMG`:**
-
+Check the status to see the chosen node:
 ```sh
-make deploy IMG=<some-registry>/application-policy-model-validator:tag
+kubectl get runtimepolicy critical-green-workload -o yaml
 ```
 
-> **NOTE**: If you encounter RBAC errors, you may need to grant yourself cluster-admin
-privileges or be logged in as admin.
+### Using the Label API
 
-**Create instances of your solution**
-You can apply the samples (examples) from the config/sample:
+The controller exposes an HTTP API (default port 8080) to update node labels. This is useful for external agents pushing dynamic metrics (like current solar output) to node labels.
 
-```sh
-kubectl apply -k config/samples/
+**Update endpoint:** `POST /api/v1/nodes/:name/labels`
+
+**Example Request:**
+```bash
+curl -X POST http://localhost:8080/api/v1/nodes/worker-node-1/labels \
+  -H "Content-Type: application/json" \
+  -d '{
+    "add": {
+        "enact.eu/green-ratio": "0.75",
+        "enact.eu/region": "eu-south",
+        "enact.eu/zone": "eu-west-1a",
+        "enact.eu/role": "cloud-node"
+    },
+    "remove": ["old-label"]
+  }'
 ```
 
->**NOTE**: Ensure that the samples has default values to test it out.
+---
 
-### To Uninstall
-**Delete the instances (CRs) from the cluster:**
-
-```sh
-kubectl delete -k config/samples/
-```
-
-**Delete the APIs(CRDs) from the cluster:**
-
-```sh
-make uninstall
-```
-
-**UnDeploy the controller from the cluster:**
-
-```sh
-make undeploy
-```
-
-## Project Distribution
-
-Following the options to release and provide this solution to the users.
-
-### By providing a bundle with all YAML files
-
-1. Build the installer for the image built and published in the registry:
-
-```sh
-make build-installer IMG=<some-registry>/application-policy-model-validator:tag
-```
-
-**NOTE:** The makefile target mentioned above generates an 'install.yaml'
-file in the dist directory. This file contains all the resources built
-with Kustomize, which are necessary to install this project without its
-dependencies.
-
-2. Using the installer
-
-Users can just run 'kubectl apply -f <URL for YAML BUNDLE>' to install
-the project, i.e.:
-
-```sh
-kubectl apply -f https://raw.githubusercontent.com/<org>/application-policy-model-validator/<tag or branch>/dist/install.yaml
-```
-
-### By providing a Helm Chart
-
-1. Build the chart using the optional helm plugin
-
-```sh
-kubebuilder edit --plugins=helm/v1-alpha
-```
-
-2. See that a chart was generated under 'dist/chart', and users
-can obtain this solution from there.
-
-**NOTE:** If you change the project, you need to update the Helm Chart
-using the same command above to sync the latest changes. Furthermore,
-if you create webhooks, you need to use the above command with
-the '--force' flag and manually ensure that any custom configuration
-previously added to 'dist/chart/values.yaml' or 'dist/chart/manager/manager.yaml'
-is manually re-applied afterwards.
-
-## Contributing
-// TODO(user): Add detailed information on how you would like others to contribute to this project
-
-**NOTE:** Run `make help` for more information on all potential `make` targets
-
-More information can be found via the [Kubebuilder Documentation](https://book.kubebuilder.io/introduction.html)
+## Development & Contribution
 
 ## License
 
-Copyright 2025.
-
-Licensed under the Apache License, Version 2.0 (the "License");
-you may not use this file except in compliance with the License.
-You may obtain a copy of the License at
-
-    http://www.apache.org/licenses/LICENSE-2.0
-
-Unless required by applicable law or agreed to in writing, software
-distributed under the License is distributed on an "AS IS" BASIS,
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-See the License for the specific language governing permissions and
-limitations under the License.
-
+Copyright 2025 UOWM.
+Licensed under the Apache License, Version 2.0.
