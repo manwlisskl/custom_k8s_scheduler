@@ -137,7 +137,8 @@ kubectl get runtimepolicy {policy-name} -o yaml
 Kubernetes node labels are the primary source of truth for the Controller's decision-making.
 
 2. The controller exposes an HTTP API (default port 8080) to update node labels. 
-Administrators/users can send HTTP `POST` requests to the API to modify labels for a specific node. The request body allows you to specify labels to add and remove in a single operation. See example below.
+Administrators/users can send HTTP `POST` requests to the API to modify labels for a specific node. 
+The request body allows you to specify labels to add and remove in a single operation. See example below.
 ```
 
 **Example Request:**
