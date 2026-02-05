@@ -15,8 +15,8 @@ It consists of two main components:
     -   **Network Latency**: Hard or soft limits on average cluster RTT.
     -   **Green Energy**: Select nodes based on renewable energy availability (Green Ratio).
     -   **Location**: Restrict workloads to specific regions or zones.
-    -   **Hardware**: basic CPU/Memory/GPU checks (extensible).
-    -   **Node Selector**: Select nodes based on specific labels.
+    -   **Hardware**: Definition of requested hardware resources (CPU,Memory,GPU).
+    -   **Node Selector**: Indicate nodes based on specific labels.
 -   **Hard Constraints**: Hard constraints act as strict filters that a node must satisfy to be considered.
 -   **Soft Constraints**: Soft constraints are used to score and rank eligible nodes when multiple candidates are available.
 -   **Smart Tie-Breaking**: Automatically select the best node among valid candidates (e.g., `tiebreaker: highest-green`).
@@ -59,7 +59,20 @@ Configuration is managed via the Helm chart's `values.yaml`. You can override th
 
 ### Defining a RuntimePolicy
 
-Create a `RuntimePolicy` to find the best node for your application.
+Create a `RuntimePolicy` custom resource to define placement preferences for your application.
+The following example demonstrates a policy for a high-performance, green-aware edge workload.
+
+**Goal:** Select the best available **edge node** in the **EU West** region that meets strict availability and green energy requirements, prioritizing the node with the highest green energy usage. Also it contains hardware resource requirements.
+
+**This policy enforces the following:**
+1.  **Role**: The node must have the label `enact.eu/role: edge`.
+2.  **Availability**: Both the node and its cluster must have at least **70% availability**.
+3.  **Location**: The node must be in the `eu-west-1` region and `eu-west-1a` zone.
+4.  **Green Energy**: The node is required to run on at least **70% renewable energy**.
+5.  **Performance**:
+    *   **Latency**: Soft preference for avg cluster latency under **50ms**.
+    *   **Hardware**: Preference for 2-4 CPUs, 4-8Gi RAM, and an NVIDIA A100 GPU.
+6.  **Tiebreaker**: If multiple nodes satisfy all hard constraints, the one with the **highest green energy ratio** is chosen.
 
 ```yaml
 apiVersion: enact.eu.enact.runtime.policies/v1alpha1
@@ -107,7 +120,7 @@ spec:
   tiebreaker: highest-green
 ```
 
-Apply it:
+How to apply it:
 
 ```sh
    kubectl apply -f {policy-name}.yaml
@@ -121,9 +134,18 @@ kubectl get runtimepolicy {policy-name} -o yaml
 
 ### Using the Label API
 
-The controller exposes an HTTP API (default port 8080) to update node labels. This is useful for external agents pushing dynamic metrics (like current solar output) to node labels.
+**1. What is it?**
+The Label API is a dedicated RESTful service running alongside the Controller. It provides a direct mechanism to dynamically add, update, or remove labels on Kubernetes nodes via standard HTTP requests.
+
+**2. Why do we need it?**
+**Label nodes so the policy can match the node labels defined in it**. Kubernetes node labels are the primary source of truth for the Controller's decision-making.
+
+**3. How to use it?**
+External agents can send HTTP `POST` requests to the API (exposed on default port **8080**) to modify labels for a specific node. The request body allows you to specify labels to **add** and **remove** in a single operation.
 
 **Example Request:**
+The following example adds labels for a node and removes an outdated label:
+
 ```bash
 curl -X POST http://localhost:8080/api/v1/nodes/{node-name}/labels \
   -H "Content-Type: application/json" \
