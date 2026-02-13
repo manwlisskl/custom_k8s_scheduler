@@ -26,9 +26,9 @@ kind: CustomResourceDefinition
 metadata:
   annotations:
     controller-gen.kubebuilder.io/version: v0.19.0
-  name: runtimepolicies.enact.eu.enact.runtime.policies
+  name: runtimepolicies.runtime.policies.enact.eu
 spec:
-  group: enact.eu.enact.runtime.policies
+  group: runtime.policies.enact.eu
   names:
     kind: RuntimePolicy
     listKind: RuntimePolicyList

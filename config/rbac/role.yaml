@@ -15,7 +15,7 @@ rules:
   - update
   - watch
 - apiGroups:
-  - enact.eu.enact.runtime.policies
+  - runtime.policies.enact.eu
   resources:
   - runtimepolicies
   verbs:
@@ -27,13 +27,13 @@ rules:
   - update
   - watch
 - apiGroups:
-  - enact.eu.enact.runtime.policies
+  - runtime.policies.enact.eu
   resources:
   - runtimepolicies/finalizers
   verbs:
   - update
 - apiGroups:
-  - enact.eu.enact.runtime.policies
+  - runtime.policies.enact.eu
   resources:
   - runtimepolicies/status
   verbs:
