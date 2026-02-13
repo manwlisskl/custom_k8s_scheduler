@@ -40,7 +40,7 @@ rules:
   - update
   - patch 
 - apiGroups:
-  - runtime.policies.eu.enact
+  - enact.eu
   resources:
   - runtimepolicies
   verbs:
@@ -52,13 +52,13 @@ rules:
   - update
   - watch
 - apiGroups:
-  - runtime.policies.eu.enact
+  - enact.eu
   resources:
   - runtimepolicies/finalizers
   verbs:
   - update
 - apiGroups:
-  - runtime.policies.eu.enact
+  - enact.eu
   resources:
   - runtimepolicies/status
   verbs:

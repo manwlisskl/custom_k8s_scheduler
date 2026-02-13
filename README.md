@@ -73,7 +73,7 @@ The following example demonstrates a policy for a high-performance, green-aware 
 6.  **Tiebreaker**: If multiple nodes satisfy all hard constraints, the one with the **highest green energy ratio** is chosen.
 
 ```yaml
-apiVersion: runtime.policies.eu.enact/v1alpha1
+apiVersion: enact.eu/v1alpha1
 kind: RuntimePolicy
 metadata:
   name: appl-test-1
