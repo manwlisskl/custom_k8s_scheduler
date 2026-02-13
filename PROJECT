@@ -3,7 +3,7 @@
 # and allow the plugins properly work.
 # More info: https://book.kubebuilder.io/reference/project-config.html
 cliVersion: 4.9.0
-domain: eu.enact
+domain: enact.eu
 layout:
 - go.kubebuilder.io/v4
 plugins:
@@ -15,8 +15,8 @@ resources:
     crdVersion: v1
     namespaced: true
   controller: true
-  domain: eu.enact
-  group: runtime.policies
+  domain: enact.eu
+  group: ""
   kind: RuntimePolicy
   path: gitlab.ithaca.ece.uowm.gr/enact/application-policy-model-validator/api/v1alpha1
   version: v1alpha1
