@@ -1,7 +1,0 @@
-aiohttp
-kopf
-pyyaml
-kubernetes
-# flask
-fastapi
-uvicorn

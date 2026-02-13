@@ -1,0 +1,101 @@
+# Copyright (c) 2025 UOWM
+# 
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+# 
+#     http://www.apache.org/licenses/LICENSE-2.0
+# 
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+# 
+# SPDX-License-Identifier: Apache-2.0
+# 
+# Contributors:
+#    Athanasios Liatifis - lead developer, quality checks
+#    Emmanouil Skoularikis - developer, initial Dockerfile setup
+#    Dimitrios Pliatsios - developer, Dockerfile testing
+#    Panagiotis Sarigiannidis - academic supervision
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "chart.fullname" . }}-controller-manager
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "chart.labels" . | nindent 4 }}
+    control-plane: controller-manager
+spec:
+  replicas: {{ .Values.controllerManager.replicas }}
+  selector:
+    matchLabels:
+      {{- include "chart.selectorLabels" . | nindent 6 }}
+      control-plane: controller-manager
+  template:
+    metadata:
+      annotations:
+        kubectl.kubernetes.io/default-container: manager
+      labels:
+        {{- include "chart.labels" . | nindent 8 }}
+        control-plane: controller-manager
+        {{- if and .Values.controllerManager.pod .Values.controllerManager.pod.labels }}
+        {{- range $key, $value := .Values.controllerManager.pod.labels }}
+        {{ $key }}: {{ $value }}
+        {{- end }}
+        {{- end }}
+    spec:
+      {{- if .Values.controllerManager.container.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml .Values.controllerManager.container.imagePullSecrets | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: manager
+          command:
+            - /manager
+          args:
+            {{- range .Values.controllerManager.container.args }}
+            - {{ . }}
+            {{- end }}
+          image: {{ .Values.controllerManager.container.image.repository }}:{{ .Values.controllerManager.container.image.tag }}
+          {{- if .Values.controllerManager.container.image.imagePullPolicy }}
+          imagePullPolicy: {{ .Values.controllerManager.container.image.imagePullPolicy }}
+          {{- end }}
+          {{- if .Values.controllerManager.container.env }}
+          env:
+            {{- toYaml .Values.controllerManager.container.env | nindent 12 }}
+
+          {{- end }}
+          ports:
+            - name: metrics
+              containerPort: 8443
+            - name: healthz
+              containerPort: 8081
+            - name: http                 
+              containerPort: {{ .Values.apiService.targetPort | default 8080 }}  
+          livenessProbe:
+            {{- toYaml .Values.controllerManager.container.livenessProbe | nindent 12 }}
+          readinessProbe:
+            {{- toYaml .Values.controllerManager.container.readinessProbe | nindent 12 }}
+          resources:
+            {{- toYaml .Values.controllerManager.container.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.controllerManager.container.securityContext | nindent 12 }}
+          {{- if and .Values.certmanager.enable .Values.metrics.enable }}
+          volumeMounts:
+            - name: metrics-certs
+              mountPath: /tmp/k8s-metrics-server/metrics-certs
+              readOnly: true
+          {{- end }}
+      securityContext:
+        {{- toYaml .Values.controllerManager.securityContext | nindent 8 }}
+      serviceAccountName: {{ .Values.controllerManager.serviceAccountName }}
+      terminationGracePeriodSeconds: {{ .Values.controllerManager.terminationGracePeriodSeconds }}
+      {{- if and .Values.certmanager.enable .Values.metrics.enable }}
+      volumes:
+        - name: metrics-certs
+          secret:
+            secretName: metrics-server-cert
+      {{- end }}

@@ -1,4 +1,2 @@
 tests
-*pyc
 .vscode
-__pycache__/

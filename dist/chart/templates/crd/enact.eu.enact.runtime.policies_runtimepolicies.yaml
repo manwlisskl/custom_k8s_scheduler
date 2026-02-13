@@ -1,0 +1,258 @@
+# Copyright (c) 2025 UOWM
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# SPDX-License-Identifier: Apache-2.0
+#
+# Contributors:
+#    Athanasios Liatifis - lead developer, quality checks
+#    Emmanouil Skoularikis - developer, initial Dockerfile setup
+#    Dimitrios Pliatsios - developer, Dockerfile testing
+#    Panagiotis Sarigiannidis - academic supervision
+
+{{- if .Values.crd.enable }}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  labels:
+    {{- include "chart.labels" . | nindent 4 }}
+  annotations:
+    {{- if .Values.crd.keep }}
+    "helm.sh/resource-policy": keep
+    {{- end }}
+    controller-gen.kubebuilder.io/version: v0.19.0
+  name: runtimepolicies.runtime.policies.enact.eu
+spec:
+  group: runtime.policies.enact.eu
+  names:
+    kind: RuntimePolicy
+    listKind: RuntimePolicyList
+    plural: runtimepolicies
+    singular: runtimepolicy
+  scope: Namespaced
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          required:
+            - spec
+          properties:
+            apiVersion:
+              description: |
+                APIVersion defines the versioned schema of this representation of an object.
+                Servers should convert recognized schemas to the latest internal value, and
+                may reject unrecognized values.
+              type: string
+            kind:
+              description: |
+                Kind is a string value representing the REST resource this object represents.
+                Servers may infer this from the endpoint the client submits requests to.
+              type: string
+            metadata:
+              type: object
+            spec:
+              description: RuntimePolicySpec defines the desired state of RuntimePolicy
+              type: object
+              properties:
+                nodeSelector:
+                  type: object
+                  additionalProperties:
+                    type: string
+
+                cpu:
+                  type: object
+                  properties:
+                    min:
+                      type: string
+                    max:
+                      type: string
+
+                memory:
+                  type: object
+                  properties:
+                    min:
+                      type: string
+                    max:
+                      type: string
+
+                gpu:
+                  type: object
+                  properties:
+                    model:
+                      description: |
+                        If specified, AC must find a node with this exact capability (future logic).
+                        For now: stored as-is in the CR.
+                      type: string
+                    memory:
+                      description: 'For now: stored as-is in the CR (e.g., "40Gi")'
+                      type: string
+
+                availability:
+                  description: 'NOTE: json tags must be lowerCamelCase; changed to strings with regex 0..1.'
+                  type: object
+                  properties:
+                    requireReady:
+                      description: Require NodeReady == True
+                      type: boolean
+                    clusterAvailability:
+                      description: Cluster availability minimum [0..1] as string
+                      pattern: ^(0(\.\d+)?|1(\.0+)?)$
+                      type: string
+                    nodeAvailability:
+                      description: Minimum per-node availability over the lookback window (ratio 0..1) as string
+                      pattern: ^(0(\.\d+)?|1(\.0+)?)$
+                      type: string
+
+                location:
+                  type: object
+                  properties:
+                    regions:
+                      description: Match any of these regions/zones (standard topology labels) if provided.
+                      type: array
+                      items:
+                        type: string
+                    zones:
+                      type: array
+                      items:
+                        type: string
+                    mode:
+                      enum: ["Hard", "Soft"]
+                      type: string
+
+                greenEnergy:
+                  type: object
+                  properties:
+                    minRatio:
+                      description: Minimum renewable share ratio [0..1] as string (e.g., "0.6" == 60%)
+                      pattern: ^(0(\.\d+)?|1(\.0+)?)$
+                      type: string
+                    mode:
+                      enum: ["Hard", "Soft"]
+                      type: string
+
+                clusterLatency:
+                  type: object
+                  properties:
+                    maxAvgMs:
+                      description: Max average cluster RTT in ms (computed by the operator periodically).
+                      format: int64
+                      type: integer
+                    mode:
+                      enum: ["Hard", "Soft"]
+                      type: string
+
+                tiebreaker:
+                  description: Tie-breaker when multiple nodes pass hard constraints.
+                  enum: ["highest-green"]
+                  type: string
+
+                appLabels:
+                  description: Arbitrary workload labels for documentation/UI only (not used by controller).
+                  type: object
+                  additionalProperties:
+                    type: string
+
+                appNamespace:
+                  description: |
+                    (Decorative) Namespace of the application this policy refers to.
+                    Not used by the controller logic.
+                  type: string
+                  maxLength: 63
+                  pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
+
+            status:
+              description: RuntimePolicyStatus defines the observed state of RuntimePolicy.
+              type: object
+              properties:
+                candidates:
+                  type: array
+                  items:
+                    type: object
+                    required: ["name", "ready"]
+                    properties:
+                      name:
+                        type: string
+                      ready:
+                        type: boolean
+                      region:
+                        type: string
+                      zone:
+                        type: string
+                      greenRatio:
+                        description: green ratio 0..1 serialized as string (from label)
+                        pattern: ^(0(\.\d+)?|1(\.0+)?)$
+                        type: string
+                      availability:
+                        description: availability ratio 0..1 serialized as string
+                        pattern: ^(0(\.\d+)?|1(\.0+)?)$
+                        type: string
+
+                chosenNode:
+                  type: string
+                chosenCluster:
+                  type: string
+
+                cluster:
+                  type: object
+                  required: ["availability"]
+                  properties:
+                    availability:
+                      description: ratio 0..1 serialized as string
+                      pattern: ^(0(\.\d+)?|1(\.0+)?)$
+                      type: string
+                    avgLatencyMs:
+                      description: 'New: operator’s last measured cluster avg latency (ms) over the window.'
+                      format: int64
+                      type: integer
+
+                conditions:
+                  type: array
+                  x-kubernetes-list-type: map
+                  x-kubernetes-list-map-keys: ["type"]
+                  items:
+                    type: object
+                    description: Condition contains details for one aspect of the current state of this API Resource.
+                    required: ["lastTransitionTime", "message", "reason", "status", "type"]
+                    properties:
+                      lastTransitionTime:
+                        format: date-time
+                        type: string
+                      message:
+                        maxLength: 32768
+                        type: string
+                      observedGeneration:
+                        format: int64
+                        minimum: 0
+                        type: integer
+                      reason:
+                        maxLength: 1024
+                        minLength: 1
+                        pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                        type: string
+                      status:
+                        enum: ["True","False","Unknown"]
+                        type: string
+                      type:
+                        maxLength: 316
+                        pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                        type: string
+
+                reason:
+                  type: string
+      subresources:
+        status: {}
+{{- end -}}

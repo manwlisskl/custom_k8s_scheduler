@@ -1,0 +1,215 @@
+/*
+Copyright (c) 2025 UOWM
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+	http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+SPDX-License-Identifier: Apache-2.0
+
+Contributors:
+
+	Athanasios Liatifis - lead developer, quality checks
+	Emmanouil Skoularikis - developer, initial Dockerfile setup
+	Dimitrios Pliatsios - developer, Dockerfile testing
+	Panagiotis Sarigiannidis - academic supervision
+*/
+
+package controller
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	corev1 "k8s.io/api/core/v1"
+	kerr "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/validation"
+	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/rest"
+	"k8s.io/client-go/util/retry"
+)
+
+type LabelRequest struct {
+	Add    map[string]string `json:"add,omitempty"`
+	Remove []string          `json:"remove,omitempty"`
+}
+
+var protectedPrefixes = []string{
+	"kubernetes.io/",
+	"k8s.io/",
+	"node.kubernetes.io/",
+	"node-role.kubernetes.io/",
+	"topology.kubernetes.io/",
+	"beta.kubernetes.io/",
+}
+
+func isProtectedKey(key string) bool {
+	for _, p := range protectedPrefixes {
+		if strings.HasPrefix(key, p) {
+			return true
+		}
+		if i := strings.IndexRune(key, '/'); i > 0 {
+			prefix := key[:i+1] // include trailing slash
+			if strings.HasPrefix(prefix, p) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func validateAddSet(add map[string]string, allowProtected bool) error {
+	for k, v := range add {
+		if errs := validation.IsQualifiedName(k); len(errs) > 0 {
+			return fmt.Errorf("invalid label key %q: %v", k, strings.Join(errs, "; "))
+		}
+		if errs := validation.IsValidLabelValue(v); len(errs) > 0 {
+			return fmt.Errorf("invalid label value for %q: %v", k, strings.Join(errs, "; "))
+		}
+		if !allowProtected && isProtectedKey(k) {
+			return fmt.Errorf("label key %q uses a protected prefix; set ALLOW_PROTECTED_LABELS=true to override", k)
+		}
+	}
+	return nil
+}
+
+func validateRemoveSet(remove []string, allowProtected bool) error {
+	for _, k := range remove {
+		if errs := validation.IsQualifiedName(k); len(errs) > 0 {
+			return fmt.Errorf("invalid label key in remove %q: %v", k, strings.Join(errs, "; "))
+		}
+		if !allowProtected && isProtectedKey(k) {
+			return fmt.Errorf("label key %q uses a protected prefix; set ALLOW_PROTECTED_LABELS=true to override", k)
+		}
+	}
+	return nil
+}
+
+func registerLabelRoutes(r *gin.Engine, client kubernetes.Interface) {
+	r.POST("/api/v1/nodes/:name/labels", func(c *gin.Context) {
+		nodeName := c.Param("name")
+		dryRun := strings.EqualFold(c.Query("dryRun"), "true")
+		allowProtected := strings.EqualFold(os.Getenv("ALLOW_PROTECTED_LABELS"), "true")
+
+		var req LabelRequest
+		if err := c.ShouldBindJSON(&req); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON body", "details": err.Error()})
+			return
+		}
+		if err := validateAddSet(req.Add, allowProtected); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		if err := validateRemoveSet(req.Remove, allowProtected); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+
+		var dryRunOpts []string
+		if dryRun {
+			dryRunOpts = []string{metav1.DryRunAll}
+		}
+
+		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
+		defer cancel()
+
+		var updated *corev1.Node
+		err := retry.RetryOnConflict(retry.DefaultBackoff, func() error {
+			node, getErr := client.CoreV1().Nodes().Get(ctx, nodeName, metav1.GetOptions{})
+			if getErr != nil {
+				return getErr
+			}
+			if node.Labels == nil {
+				node.Labels = map[string]string{}
+			}
+			for _, k := range req.Remove {
+				delete(node.Labels, k)
+			}
+			for k, v := range req.Add {
+				node.Labels[k] = v
+			}
+			u, updateErr := client.CoreV1().Nodes().Update(ctx, node, metav1.UpdateOptions{DryRun: dryRunOpts})
+			if updateErr != nil {
+				return updateErr
+			}
+			updated = u
+			return nil
+		})
+
+		if err != nil {
+			if kerr.IsNotFound(err) {
+				c.JSON(http.StatusNotFound, gin.H{"error": fmt.Sprintf("node %q not found", nodeName)})
+				return
+			}
+			c.JSON(http.StatusConflict, gin.H{"error": "failed to update labels", "details": err.Error()})
+			return
+		}
+
+		c.JSON(http.StatusOK, gin.H{
+			"node":            updated.Name,
+			"dryRun":          dryRun,
+			"resourceVersion": updated.ResourceVersion,
+			"labels":          updated.Labels,
+		})
+	})
+}
+
+// StartLabelAPIServer boots a minimal Gin server on :8080 in a goroutine.
+func StartLabelAPIServer() error {
+
+	log.Printf("[labels_api] StartLabelAPIServer: entered")
+	cfg, err := rest.InClusterConfig()
+	if err != nil {
+		return fmt.Errorf("label API: in-cluster config failed: %w", err)
+	}
+	cs, err := kubernetes.NewForConfig(cfg)
+	if err != nil {
+		return fmt.Errorf("label API: clientset failed: %w", err)
+	}
+
+	gin.SetMode(gin.ReleaseMode)
+	r := gin.New()
+	r.Use(gin.Recovery())
+	registerLabelRoutes(r, cs) // your existing route registrar
+
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080"
+	}
+	addr := ":" + port
+
+	// Bind first so we *know* it's listening
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return fmt.Errorf("label API: listen %s failed: %w", addr, err)
+	}
+	log.Printf("label HTTP API listening on %s route=/api/v1/nodes/:name/labels", addr)
+
+	srv := &http.Server{
+		Handler:           r,
+		ReadHeaderTimeout: 5 * time.Second,
+	}
+	go func() {
+		if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
+			log.Fatalf("label API server error: %v", err)
+		}
+	}()
+	return nil
+
+}

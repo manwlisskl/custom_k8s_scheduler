@@ -1,45 +1,62 @@
-image: docker:latest
+image: docker:24
 
 default:
   tags:
     - docker
 
-before_script:
-  - echo "$CI_REGISTRY_PASSWORD" | docker login $CI_REGISTRY -u $CI_REGISTRY_USER --password-stdin
-
 stages:
   - build
-  - push
+  - manifest
 
-variables:
-  IMAGE_TAG_PREFIX: "version-" # Prefix for tag-based images
-  
-build_image:
+before_script:
+  - docker info
+  - echo "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
+  - docker buildx create --use --name gitlab-builder || docker buildx use gitlab-builder
+  - docker buildx inspect --bootstrap
+  # Decide tag name: tag name if CI_COMMIT_TAG exists, else branch name
+  - |
+    if [ -n "$CI_COMMIT_TAG" ]; then
+      REF_NAME="$CI_COMMIT_TAG"
+    else
+      REF_NAME="$CI_COMMIT_BRANCH"
+    fi
+
+    # Sanitize for Docker tag (feature/foo -> feature-foo)
+    SAFE_REF_NAME="${REF_NAME//\//-}"
+    export SAFE_REF_NAME
+
+    echo "Using image tag prefix: ${SAFE_REF_NAME}"
+
+# Build amd64 only
+build_appl_amd64:
   stage: build
   script:
-    - |
-      if [[ "$CI_COMMIT_TAG" ]]; then
-        # Build for tags: use tag name
-        docker build -t "$CI_REGISTRY/enact/application-policy-model-validator:${CI_COMMIT_TAG}" .
-      else
-        # Build for branches: use branch name
-        docker build -t "$CI_REGISTRY/enact/application-policy-model-validator:${CI_COMMIT_BRANCH}" .
-      fi
+    - docker buildx build --platform linux/amd64 -t "$CI_REGISTRY/enact/application-policy-model-validator:${SAFE_REF_NAME}-appl-amd64" . --push
   only:
     - branches
     - tags
 
-push_image:
-  stage: push
+# Build arm64 only
+build_appl_arm64:
+  stage: build
+  script:
+    - docker buildx build --platform linux/arm64 -t "$CI_REGISTRY/enact/application-policy-model-validator:${SAFE_REF_NAME}-appl-arm64" . --push
+  only:
+    - branches
+    - tags
+
+# Create multi-arch manifest pointing to the two arch-specific images
+manifest_appl:
+  stage: manifest
+  needs:
+    - build_appl_amd64
+    - build_appl_arm64
   script:
     - |
-      if [[ "$CI_COMMIT_TAG" ]]; then
-        # Push for tags
-        docker push "$CI_REGISTRY/enact/application-policy-model-validator:${CI_COMMIT_TAG}"
-      else
-        # Push for branches
-        docker push "$CI_REGISTRY/enact/application-policy-model-validator:${CI_COMMIT_BRANCH}" 
-      fi
+       docker buildx imagetools create \
+        --tag "$CI_REGISTRY/enact/application-policy-model-validator:${SAFE_REF_NAME}-appl" \
+        "$CI_REGISTRY/enact/application-policy-model-validator:${SAFE_REF_NAME}-appl-amd64" \
+        "$CI_REGISTRY/enact/application-policy-model-validator:${SAFE_REF_NAME}-appl-arm64"
   only:
     - branches
     - tags
