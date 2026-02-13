@@ -20,7 +20,7 @@
 #    Dimitrios Pliatsios - developer, Dockerfile testing
 #    Panagiotis Sarigiannidis - academic supervision
 
-apiVersion: runtime.policies.enact.eu/v1alpha1
+apiVersion: runtime.policies.eu.enact/v1alpha1
 kind: RuntimePolicy
 metadata:
   labels:

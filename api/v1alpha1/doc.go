@@ -1,3 +1,3 @@
 // +kubebuilder:object:generate=true
-// +groupName=runtime.policies.enact.eu
+// +groupName=runtime.policies.eu.enact
 package v1alpha1

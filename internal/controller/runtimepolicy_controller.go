@@ -65,9 +65,9 @@ type RuntimePolicyReconciler struct {
 	}
 }
 
-// +kubebuilder:rbac:groups=runtime.policies.enact.eu,resources=runtimepolicies,verbs=get;list;watch;create;update;patch;delete
-// +kubebuilder:rbac:groups=runtime.policies.enact.eu,resources=runtimepolicies/status,verbs=get;update;patch
-// +kubebuilder:rbac:groups=runtime.policies.enact.eu,resources=runtimepolicies/finalizers,verbs=update
+// +kubebuilder:rbac:groups=runtime.policies.eu.enact,resources=runtimepolicies,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=runtime.policies.eu.enact,resources=runtimepolicies/status,verbs=get;update;patch
+// +kubebuilder:rbac:groups=runtime.policies.eu.enact,resources=runtimepolicies/finalizers,verbs=update
 // +kubebuilder:rbac:groups="",resources=nodes,verbs=get;list;watch
 // +kubebuilder:rbac:groups="",resources=nodes,verbs=get;list;watch;update;patch
 
