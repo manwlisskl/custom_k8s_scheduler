@@ -36,13 +36,18 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	enacteuv1alpha1 "gitlab.ithaca.ece.uowm.gr/enact/application-policy-model-validator/api/v1alpha1"
 	corev1 "k8s.io/api/core/v1"
 	kerr "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/client-go/kubernetes"
+	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/util/retry"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 type LabelRequest struct {
@@ -170,6 +175,20 @@ func registerLabelRoutes(r *gin.Engine, client kubernetes.Interface) {
 	})
 }
 
+func registerRuntimePolicyRoutes(r *gin.Engine, cl client.Client) {
+	r.GET("/api/v1/namespaces/:namespace/runtimepolicies", func(c *gin.Context) {
+		namespace := c.Param("namespace")
+
+		var list enacteuv1alpha1.RuntimePolicyList
+		if err := cl.List(c.Request.Context(), &list, client.InNamespace(namespace)); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list runtime policies", "details": err.Error()})
+			return
+		}
+
+		c.JSON(http.StatusOK, list.Items)
+	})
+}
+
 // StartLabelAPIServer boots a minimal Gin server on :8080 in a goroutine.
 func StartLabelAPIServer() error {
 
@@ -183,10 +202,19 @@ func StartLabelAPIServer() error {
 		return fmt.Errorf("label API: clientset failed: %w", err)
 	}
 
+	scheme := runtime.NewScheme()
+	utilruntime.Must(clientgoscheme.AddToScheme(scheme))
+	utilruntime.Must(enacteuv1alpha1.AddToScheme(scheme))
+	cl, err := client.New(cfg, client.Options{Scheme: scheme})
+	if err != nil {
+		return fmt.Errorf("label API: controller-runtime client failed: %w", err)
+	}
+
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()
 	r.Use(gin.Recovery())
 	registerLabelRoutes(r, cs) // your existing route registrar
+	registerRuntimePolicyRoutes(r, cl)
 
 	port := os.Getenv("PORT")
 	if port == "" {
@@ -199,7 +227,9 @@ func StartLabelAPIServer() error {
 	if err != nil {
 		return fmt.Errorf("label API: listen %s failed: %w", addr, err)
 	}
-	log.Printf("label HTTP API listening on %s route=/api/v1/nodes/:name/labels", addr)
+	log.Printf("label HTTP API listening on %s", addr)
+	log.Printf(" - route: /api/v1/nodes/:name/labels [POST]")
+	log.Printf(" - route: /api/v1/namespaces/:namespace/runtimepolicies [GET]")
 
 	srv := &http.Server{
 		Handler:           r,

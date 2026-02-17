@@ -197,7 +197,7 @@ func main() {
 		setupLog.Error(err, "failed to start label HTTP API")
 		os.Exit(1)
 	}
-	setupLog.Info("label HTTP API started", "addr", ":8080", "route", "/api/v1/nodes/:name/labels")
+	setupLog.Info("label HTTP API started", "addr", ":8080")
 	// ------------------------------------------------------------------------
 
 	if err := (&controller.RuntimePolicyReconciler{
