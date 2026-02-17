@@ -35,10 +35,12 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/util/retry"
 
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -156,13 +158,29 @@ func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 	}
 
 	// 7) update status (cluster availability serialized as string)
-	rp.Status.Candidates = filtered
-	rp.Status.Cluster = enacteuv1alpha1.ClusterMetricsSnapshot{Availability: formatRatioStr(clusterAvail), AvgLatencyMs: clusterAvgMs}
-	rp.Status.ChosenNode = chosen
-	setAvailableCondition(&rp, chosen != "")
+	err := retry.RetryOnConflict(retry.DefaultBackoff, func() error {
+		latest := &enacteuv1alpha1.RuntimePolicy{}
+		if err := r.Get(ctx, req.NamespacedName, latest); err != nil {
+			return err
+		}
 
-	if err := r.Status().Update(ctx, &rp); err != nil {
-		logger.Error(err, "status update failed")
+		latest.Status.Candidates = filtered
+		latest.Status.Cluster = enacteuv1alpha1.ClusterMetricsSnapshot{
+			Availability: formatRatioStr(clusterAvail),
+			AvgLatencyMs: clusterAvgMs,
+		}
+		latest.Status.ChosenNode = chosen
+		latest.Status.Reason = reason
+		setAvailableCondition(latest, chosen != "")
+
+		return r.Status().Update(ctx, latest)
+	})
+
+	if err != nil {
+		if errors.IsNotFound(err) {
+			return ctrl.Result{}, nil
+		}
+		logger.Error(err, "status update failed after retries")
 		return ctrl.Result{}, err
 	}
 
