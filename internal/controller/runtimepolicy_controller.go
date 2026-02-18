@@ -400,10 +400,13 @@ func formatRatioStr(f float64) string {
 }
 
 func (r *RuntimePolicyReconciler) SetupWithManager(mgr ctrl.Manager) error {
-	mp := NewPromMetricsFromEnv()
-	if mp != nil {
-		r.Metrics = mp
-	} else if r.Metrics == nil {
+	apiMp := NewApiMetricsFromEnv()
+
+	if apiMp != nil {
+		r.Metrics = apiMp
+	} else {
+		log := ctrl.Log.WithName("setup")
+		log.Info("METRICS_API_URL not set, dynamic metrics will be disabled (NoopMetrics)")
 		r.Metrics = NoopMetrics{}
 	}
 
@@ -411,20 +414,17 @@ func (r *RuntimePolicyReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		For(&enacteuv1alpha1.RuntimePolicy{}).
 		Watches(&corev1.Node{}, handler.EnqueueRequestsFromMapFunc(func(ctx context.Context, obj client.Object) []reconcile.Request {
 			var list enacteuv1alpha1.RuntimePolicyList
-			if err := r.List(ctx, &list); err != nil {
+			if err := mgr.GetClient().List(ctx, &list); err != nil {
 				return nil
 			}
-			reqs := make([]reconcile.Request, 0, len(list.Items))
-			for i := range list.Items {
-				reqs = append(reqs, reconcile.Request{
-					NamespacedName: types.NamespacedName{
-						Namespace: list.Items[i].Namespace,
-						Name:      list.Items[i].Name,
-					},
-				})
+			var reqs []reconcile.Request
+			for _, rp := range list.Items {
+				reqs = append(reqs, reconcile.Request{NamespacedName: types.NamespacedName{
+					Name:      rp.Name,
+					Namespace: rp.Namespace,
+				}})
 			}
 			return reqs
 		})).
-		Named("runtimepolicy").
 		Complete(r)
 }

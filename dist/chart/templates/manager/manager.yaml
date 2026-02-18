@@ -64,10 +64,12 @@ spec:
           imagePullPolicy: {{ .Values.controllerManager.container.image.imagePullPolicy }}
           {{- end }}
           {{- if .Values.controllerManager.container.env }}
-          env:
-            {{- toYaml .Values.controllerManager.container.env | nindent 12 }}
-
-          {{- end }}
+                    env:
+                      {{- range $name, $value := .Values.controllerManager.container.env }}
+                      - name: {{ $name | quote }}
+                        value: {{ $value | quote }}
+                      {{- end }}
+                    {{- end }}
           ports:
             - name: metrics
               containerPort: 8443

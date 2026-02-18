@@ -26,7 +26,7 @@ controllerManager:
   container:
     image:
       repository: gitlab.ithaca.ece.uowm.gr:5050/enact/application-policy-model-validator
-      tag: go-operator
+      tag: master-appl-amd64
       imagePullPolicy: Always
     
     imagePullSecrets:
@@ -37,8 +37,9 @@ controllerManager:
       - "--metrics-bind-address=:8443"
       - "--health-probe-bind-address=:8081"
     env:
-      - name: PROM_URL
-        value: "http://infra-prometheus-prometheus.enact.svc.cluster.local:9090"
+          METRICS_API_URL: ""
+          CLUSTER_NAME: ""
+
     resources:
       limits:
         cpu: 500m
@@ -65,6 +66,7 @@ controllerManager:
           - "ALL"
   securityContext:
     runAsNonRoot: true
+    runAsUser: 1000
     seccompProfile:
       type: RuntimeDefault
   terminationGracePeriodSeconds: 10
