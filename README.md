@@ -43,9 +43,10 @@ The project allows for easy deployment using **Helm**. The chart includes all ne
 
 2.  Install the chart (this installs the Controller and CRDs together):
     ```sh
-    helm upgrade --install {release-name} . \
-    --namespace {namespace} {--create-namespace} \
-    --set env.PROM_URL=http://{prometheus-service-name}:{prometheus-service-port}
+    helm upgrade --install appl ./chart \
+      --namespace {namespace} {--create-namespace} \ 
+      --set controllerManager.container.env.METRICS_API_URL="" \
+      --set controllerManager.container.env.CLUSTER_NAME=""
     ```
 
 3.  Verify the installation:
