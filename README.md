@@ -29,6 +29,9 @@ It consists of two main components:
 -   **Prometheus**: Required for latency and availability-based metrics.
 -   **Helm**: v3+ (for deployment).
 
+## Note 
+Telemetry Data Collector and Monitoring Engine (TDCME) must be deployed.
+
 
 ### 1. Deployment
 
