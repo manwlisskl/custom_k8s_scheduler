@@ -37,8 +37,8 @@ controllerManager:
       - "--metrics-bind-address=:8443"
       - "--health-probe-bind-address=:8081"
     env:
-          METRICS_API_URL: ""
-          CLUSTER_NAME: ""
+        METRICS_API_URL: ""
+        CLUSTER_NAME: ""
 
     resources:
       limits:
