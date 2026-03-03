@@ -91,6 +91,9 @@ kind: RuntimePolicy
 metadata:
   name: appl-test-1
   namespace: default
+  labels:
+    key1: value1
+    key2: value2
 spec:
   nodeSelector:
     enact.eu/role: edge
