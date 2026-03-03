@@ -176,15 +176,35 @@ func registerLabelRoutes(r *gin.Engine, client kubernetes.Interface) {
 }
 
 func registerRuntimePolicyRoutes(r *gin.Engine, cl client.Client) {
-	r.GET("/api/v1/namespaces/:namespace/runtimepolicies", func(c *gin.Context) {
-		namespace := c.Param("namespace")
-
-		var list enacteuv1alpha1.RuntimePolicyList
-		if err := cl.List(c.Request.Context(), &list, client.InNamespace(namespace)); err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list runtime policies", "details": err.Error()})
+	// We can make namespace optional or use a specific path
+	r.GET("/api/v1/policies", func(c *gin.Context) {
+		// 1. Get the 'app' label from the query string (?app=my-service)
+		appLabel := c.Query("app")
+		if appLabel == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "query parameter 'app' is required"})
 			return
 		}
 
+		ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
+		defer cancel()
+
+		var list enacteuv1alpha1.RuntimePolicyList
+
+		// 2. Use MatchingLabels to filter by the app label
+		// This is the "Magic" that connects your CRs to the apps
+		listOpts := []client.ListOption{
+			client.MatchingLabels{"app": appLabel},
+		}
+
+		if err := cl.List(ctx, &list, listOpts...); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"error":   "failed to list runtime policies",
+				"details": err.Error(),
+			})
+			return
+		}
+
+		// 3. Return the specific policies found
 		c.JSON(http.StatusOK, list.Items)
 	})
 }
