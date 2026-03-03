@@ -61,18 +61,12 @@ Configuration is managed via the Helm chart's `values.yaml`. You can override th
 
 ### Endpoints
 
-### API Endpoints
-
 | Endpoint | Description |
 | :--- | :--- |
 | `/api/v1/policies?{key}={value}` | Returns policies matching label `{key}: {value}` cluster-wide. |
 | `/api/v1/namespaces/{namespace}/policies` | Returns all policies in the specified namespace. |
-| `/api/v1/namespaces/{namespace}/policies?{key}={value}` | Returns policies matching label `{key}: {value}` in the specified namespace. |
+| `/api/v1/namespaces/{namespace}/policies?{key1}={value1}&{key2}={value2}`| Returns policies matching multiple labels `{key}: {value}` in the specified namespace. |
 | `GET /api/v1/policies?{k1}={v1}&{k2}={v2}` | Returns policies matching **multiple** labels simultaneously. |
-
-**Example Usage:**
-* Find policies for a specific app: `/api/v1/policies?app=my-service`
-* Find production policies managed by 'foo': `/api/v1/policies?foo=bar&env=prod`
 
 ### Defining a RuntimePolicy
 
