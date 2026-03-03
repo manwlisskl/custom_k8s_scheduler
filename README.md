@@ -59,6 +59,21 @@ The project allows for easy deployment using **Helm**. The chart includes all ne
 
 Configuration is managed via the Helm chart's `values.yaml`. You can override these values during installation using `--set` or by providing a custom values file.
 
+### Endpoints
+
+### API Endpoints
+
+| Endpoint | Description |
+| :--- | :--- |
+| `/api/v1/policies?{key}={value}` | Returns policies matching label `{key}: {value}` cluster-wide. |
+| `/api/v1/namespaces/{namespace}/policies` | Returns all policies in the specified namespace. |
+| `/api/v1/namespaces/{namespace}/policies?{key}={value}` | Returns policies matching label `{key}: {value}` in the specified namespace. |
+| `GET /api/v1/policies?{k1}={v1}&{k2}={v2}` | Returns policies matching **multiple** labels simultaneously. |
+
+**Example Usage:**
+* Find policies for a specific app: `/api/v1/policies?app=my-service`
+* Find production policies managed by 'foo': `/api/v1/policies?foo=bar&env=prod`
+
 ### Defining a RuntimePolicy
 
 Create a `RuntimePolicy` custom resource to define placement preferences for your application.

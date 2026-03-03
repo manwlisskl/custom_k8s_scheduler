@@ -192,30 +192,34 @@ func registerRuntimePolicyRoutes(r *gin.Engine, cl client.Client) {
 
 // Helper function to keep code DRY (Don't Repeat Yourself)
 func handlePolicyList(c *gin.Context, cl client.Client, namespace string) {
-	appLabel := c.Query("app")
-
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 	defer cancel()
 
 	var list enacteuv1alpha1.RuntimePolicyList
 	var listOpts []client.ListOption
 
-	// 1. Add Namespace filter if provided in the URL path
+	// 1. Add Namespace filter if provided
 	if namespace != "" {
 		listOpts = append(listOpts, client.InNamespace(namespace))
 	}
 
-	// 2. ONLY add the label filter if the 'app' parameter was actually sent
-	if appLabel != "" {
-		listOpts = append(listOpts, client.MatchingLabels{"app": appLabel})
+	// 2. Dynamically capture ANY query parameter as a label filter
+	// c.Request.URL.Query() returns map[string][]string
+	queryParams := c.Request.URL.Query()
+	if len(queryParams) > 0 {
+		selector := client.MatchingLabels{}
+		for key, values := range queryParams {
+			if len(values) > 0 {
+				// Takes the first value provided for that key
+				selector[key] = values[0]
+			}
+		}
+		listOpts = append(listOpts, selector)
 	}
 
-	// 3. Perform the list operation
+	// 3. Execution
 	if err := cl.List(ctx, &list, listOpts...); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error":   "failed to list runtime policies",
-			"details": err.Error(),
-		})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
 

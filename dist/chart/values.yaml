@@ -26,7 +26,7 @@ controllerManager:
   container:
     image:
       repository: gitlab.ithaca.ece.uowm.gr:5050/enact/application-policy-model-validator
-      tag: master-appl-amd64
+      tag: master-appl
       imagePullPolicy: Always
     
     imagePullSecrets:

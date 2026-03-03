@@ -25,5 +25,5 @@ name: appl
 description: A Helm chart to distribute the project application-policy-model-validator
 type: application
 version: 0.1.0
-appVersion: "0.1.0"
+appVersion: "0.2.1"
 icon: "https://example.com/icon.png"
