@@ -176,21 +176,16 @@ func registerLabelRoutes(r *gin.Engine, client kubernetes.Interface) {
 }
 
 func registerRuntimePolicyRoutes(r *gin.Engine, cl client.Client) {
-	// --- ROUTE 1: Global Search ---
-	// Usage: /api/v1/policies?app=my-app
 	r.GET("/api/v1/policies", func(c *gin.Context) {
 		handlePolicyList(c, cl, "")
 	})
 
-	// --- ROUTE 2: Namespace-Scoped Search ---
-	// Usage: /api/v1/namespaces/default/policies?app=my-app
 	r.GET("/api/v1/namespaces/:namespace/policies", func(c *gin.Context) {
 		namespace := c.Param("namespace")
 		handlePolicyList(c, cl, namespace)
 	})
 }
 
-// Helper function to keep code DRY (Don't Repeat Yourself)
 func handlePolicyList(c *gin.Context, cl client.Client, namespace string) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 	defer cancel()
@@ -198,13 +193,11 @@ func handlePolicyList(c *gin.Context, cl client.Client, namespace string) {
 	var list enacteuv1alpha1.RuntimePolicyList
 	var listOpts []client.ListOption
 
-	// 1. Add Namespace filter if provided
+	// add namespace filter if provided
 	if namespace != "" {
 		listOpts = append(listOpts, client.InNamespace(namespace))
 	}
 
-	// 2. Dynamically capture ANY query parameter as a label filter
-	// c.Request.URL.Query() returns map[string][]string
 	queryParams := c.Request.URL.Query()
 	if len(queryParams) > 0 {
 		selector := client.MatchingLabels{}
@@ -217,7 +210,6 @@ func handlePolicyList(c *gin.Context, cl client.Client, namespace string) {
 		listOpts = append(listOpts, selector)
 	}
 
-	// 3. Execution
 	if err := cl.List(ctx, &list, listOpts...); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
