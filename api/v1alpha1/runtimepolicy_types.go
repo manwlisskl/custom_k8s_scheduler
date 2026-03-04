@@ -147,6 +147,21 @@ type RuntimePolicySpec struct {
 	// +kubebuilder:validation:Pattern=`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`
 	// +optional
 	AppNamespace string `json:"appNamespace,omitempty"`
+
+	// Declarative AI compliance preferences.
+	// +optional
+	AICompliance *AICompliance `json:"aiCompliance,omitempty"`
+}
+
+type AICompliance struct {
+	// A list of AI regulations or frameworks.
+	// Examples: "EU-AI-Act", "NIST-AI-RMF", "ISO-42001", "Canada-AIDA"
+	// +optional
+	Frameworks []string `json:"frameworks,omitempty"`
+
+	// The self-declared risk category of the AI system under those frameworks (e.g., "High", "Minimal").
+	// +optional
+	RiskTier string `json:"riskTier,omitempty"`
 }
 
 type NodeMetricsSnapshot struct {

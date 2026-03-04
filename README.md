@@ -76,20 +76,22 @@ Configuration is managed via the Helm chart's `values.yaml`. You can override th
 
 ### Defining a RuntimePolicy
 
-Create a `RuntimePolicy` custom resource to define placement preferences for your application.
-The following example demonstrates a policy for a high-performance, green-aware edge workload.
+Create a `RuntimePolicy` custom resource to define placement preferences, hardware and compliance metadata for your application.
+The following example demonstrates a policy for a high-performance, green-aware edge AI application.
 
-**Goal:** Select the best available **edge node** in the **EU West** region that meets strict availability and green energy requirements, prioritizing the node with the highest green energy usage. Also it contains hardware resource requirements.
+**Goal:** Select the best available **edge node** in the **EU West** region that meets strict availability and green energy requirements, prioritizing the node with the highest green energy usage. It also contains hardware resource requirements and the workload's AI compliance posture.
 
 **This policy enforces the following:**
 1.  **Role**: The node must have the label `enact.eu/role: edge`.
-2.  **Availability**: Both the node and its cluster must have at least **70% availability**.
-3.  **Location**: The node must be in the `eu-west-1` region and `eu-west-1a` zone.
-4.  **Green Energy**: The node is required to run on at least **70% renewable energy**.
-5.  **Performance**:
+2.  **Availability**: Both the node and its cluster must have at least **70% availability** and the node must be ready.
+3.  **Application Metadata**: Associates the policy with the enact namespace and adds arbitrary labels for a certain use.
+4.  **Location**: The node must be in the `eu-west-1` region and `eu-west-1a` zone.
+5.  **Green Energy**: The node is striclty required(Hard constraint) to run on at least **70% renewable energy**.
+6.  **Performance**:
     *   **Latency**: Soft preference for avg cluster latency under **50ms**.
     *   **Hardware**: Preference for 2-4 CPUs, 4-8Gi RAM, and an NVIDIA A100 GPU.
-6.  **Tiebreaker**: If multiple nodes satisfy all hard constraints, the one with the **highest green energy ratio** is chosen.
+7.  **AI Compliance**: Documents that this AI application is categorized as a "High" risk tier application and targets alignment with the "EU-AI-Act" and "ISO-42001" frameworks.
+8.  **Tiebreaker**: If multiple nodes satisfy all hard constraints, the one with the **highest green energy ratio** is chosen.
 
 ```yaml
 apiVersion: enact.eu/v1alpha1
@@ -97,6 +99,9 @@ kind: RuntimePolicy
 metadata:
   name: appl-test-1
   namespace: default
+  labels:
+    key1: value1
+    key2: value2
 spec:
   nodeSelector:
     enact.eu/role: edge
@@ -105,6 +110,11 @@ spec:
     requireReady: true
     clusterAvailability: "0.70"
     nodeAvailability: "0.70"
+
+  appNamespace: enact
+  appLabels:
+    team: data-science
+    environment: production  
 
   location:
     mode: Hard
@@ -133,6 +143,11 @@ spec:
     model: "NVIDIA A100"
     memory: "40Gi"
 
+  aiCompliance:
+      frameworks:
+        - "EU-AI-Act"
+        - "ISO-42001"
+      riskTier: "High"
 
   tiebreaker: highest-green
 ```
