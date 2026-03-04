@@ -15,8 +15,6 @@ It consists of two main components:
     -   **Network Latency**: Hard or soft limits on average cluster RTT.
     -   **Green Energy**: Select nodes based on renewable energy availability (Green Ratio).
     -   **Location**: Restrict workloads to specific regions or zones.
-    -   **Hardware**: Definition of requested hardware resources (CPU,Memory,GPU).
-    -   **Node Selector**: Indicate nodes based on specific labels.
 -   **Hard Constraints**: Hard constraints act as strict filters that a node must satisfy to be considered.
 -   **Soft Constraints**: Soft constraints are used to score and rank eligible nodes when multiple candidates are available.
 -   **Smart Tie-Breaking**: Automatically indicate the best node among valid candidates (e.g., `tiebreaker: highest-green`).
@@ -25,8 +23,8 @@ It consists of two main components:
 
 ## Dependencies
 
--   **Kubernetes**: v1.23+ recommended.
--   **Prometheus**: Required for latency and availability-based metrics.
+-   **Kubernetes**: v1.28+ recommended.
+-   **TDCME**: Required for latency and availability-based metrics.
 -   **Helm**: v3+ (for deployment).
 
 ## Note 
