@@ -38,6 +38,21 @@ spec:
           spec:
             description: RuntimePolicySpec defines the desired state of RuntimePolicy
             properties:
+              aiCompliance:
+                description: Declarative AI compliance preferences.
+                properties:
+                  frameworks:
+                    description: |-
+                      A list of AI regulations or frameworks.
+                      Examples: "EU-AI-Act", "NIST-AI-RMF", "ISO-42001", "Canada-AIDA"
+                    items:
+                      type: string
+                    type: array
+                  riskTier:
+                    description: The self-declared risk category of the AI system
+                      under those frameworks (e.g., "High", "Minimal").
+                    type: string
+                type: object
               appLabels:
                 additionalProperties:
                   type: string
