@@ -82,8 +82,8 @@ The following example demonstrates a policy for a high-performance, green-aware 
 4.  **Location**: The node must be in the `eu-west-1` region and `eu-west-1a` zone.
 5.  **Green Energy**: The node is striclty required(Hard constraint) to run on at least **70% renewable energy**.
 6.  **Performance**:
-      **Latency**: Soft preference for avg cluster latency under **50ms**.
-      **Hardware**: Preference for 2-4 CPUs, 4-8Gi RAM, and an NVIDIA A100 GPU.
+       **Latency**: Soft preference for avg cluster latency under **50ms**.
+       **Hardware**: Preference for 2-4 CPUs, 4-8Gi RAM, and an NVIDIA A100 GPU.
 7.  **AI Compliance**: Documents that this AI application is categorized as a "High" risk tier application and targets alignment with the "EU-AI-Act" and "ISO-42001" frameworks.
 8.  **Tiebreaker**: If multiple nodes satisfy all hard constraints, the one with the **highest green energy ratio** is chosen.
 
