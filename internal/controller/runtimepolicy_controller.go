@@ -29,6 +29,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"math/rand"
 	"sort"
 	"strconv"
 	"strings"
@@ -144,12 +145,8 @@ func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 	filtered, reason := applyHard(rp.Spec, cands, clusterAvail, clusterAvgMs)
 	rp.Status.Reason = reason
 
-	// 5) sort + choose
-	sortCandidates(rp.Spec, filtered)
-	chosen := ""
-	if len(filtered) > 0 {
-		chosen = filtered[0].Name
-	}
+	// 5) choose sticky or new
+	chosen := r.selectNode(rp.Spec, filtered, rp.Status.ChosenNode)
 
 	// 6) cap candidates in status
 	const maxCandidates = 50
@@ -360,6 +357,59 @@ func sortCandidates(spec enacteuv1alpha1.RuntimePolicySpec, cs []enacteuv1alpha1
 			}
 			return *gi > *gj
 		})
+	}
+}
+
+func (r *RuntimePolicyReconciler) selectNode(
+	spec enacteuv1alpha1.RuntimePolicySpec,
+	candidates []enacteuv1alpha1.NodeMetricsSnapshot,
+	current string,
+) string {
+	if len(candidates) == 0 {
+		return ""
+	}
+
+	// 1) Stickiness: if the current chosen node is still valid, don't change it.
+	// This ensures the external deployment app doesn't see flip-flopping.
+	if current != "" {
+		for _, c := range candidates {
+			if c.Name == current {
+				return current
+			}
+		}
+	}
+
+	// 2) Selection: If we are here, we need a fresh pick (initial or current node died/failed constraints)
+	sortCandidates(spec, candidates)
+
+	// 3) Random tie-break: group all nodes that are as good as candidates[0]
+	best := []string{candidates[0].Name}
+	for i := 1; i < len(candidates); i++ {
+		if isAsGoodAs(spec, candidates[0], candidates[i]) {
+			best = append(best, candidates[i].Name)
+		} else {
+			break
+		}
+	}
+
+	rand.Seed(time.Now().UnixNano())
+	return best[rand.Intn(len(best))]
+}
+
+func isAsGoodAs(spec enacteuv1alpha1.RuntimePolicySpec, a, b enacteuv1alpha1.NodeMetricsSnapshot) bool {
+	switch spec.Tiebreaker {
+	case "highest-green":
+		ga, gb := parseRatio(a.GreenRatio), parseRatio(b.GreenRatio)
+		if ga == nil && gb == nil {
+			return true
+		}
+		if ga != nil && gb != nil && *ga == *gb {
+			return true
+		}
+		return false
+	default:
+		// Without a tiebreaker, all candidates are considered equal
+		return true
 	}
 }
 
