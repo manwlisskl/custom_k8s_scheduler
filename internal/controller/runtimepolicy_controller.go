@@ -341,13 +341,12 @@ func locationMatches(c enacteuv1alpha1.NodeMetricsSnapshot, lc *enacteuv1alpha1.
 }
 
 func sortCandidates(spec enacteuv1alpha1.RuntimePolicySpec, cs []enacteuv1alpha1.NodeMetricsSnapshot) {
-	sort.SliceStable(cs, func(i, j int) bool { return cs[i].Name < cs[j].Name })
 	switch spec.Tiebreaker {
 	case "highest-green":
 		sort.SliceStable(cs, func(i, j int) bool {
 			gi, gj := parseRatio(cs[i].GreenRatio), parseRatio(cs[j].GreenRatio)
 			if gi == nil && gj == nil {
-				return cs[i].Name < cs[j].Name
+				return false
 			}
 			if gi == nil {
 				return false

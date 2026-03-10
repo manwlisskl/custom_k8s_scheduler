@@ -20,14 +20,15 @@
 #    Dimitrios Pliatsios - developer, Dockerfile testing
 #    Panagiotis Sarigiannidis - academic supervision
 
-# Build the manager binary
-FROM golang:1.24 AS builder
+# Run the compiler natively on the host
+FROM --platform=$BUILDPLATFORM golang:1.24 AS builder
 
 WORKDIR /workspace
 
-# 1) Cache Go modules
+# 1) Cache Go modules using a cache mount
 COPY go.mod go.sum ./
-RUN go mod download
+RUN --mount=type=cache,target=/go/pkg/mod \
+    go mod download
 
 # 2) Copy the rest of the source
 COPY . .
@@ -36,18 +37,16 @@ COPY . .
 ARG TARGETOS
 ARG TARGETARCH
 
-RUN echo "Building for ${TARGETOS}/${TARGETARCH}"
-
-# 4) Build the binary WITHOUT -a (no full rebuild)
-RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
+# 4) Build natively for the target architecture
+RUN --mount=type=cache,target=/root/.cache/go-build \
+    --mount=type=cache,target=/go/pkg/mod \
+    CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
     go build -trimpath -o manager cmd/main.go
 
-############################
-# Final Image
-############################
 FROM gcr.io/distroless/static:nonroot
 
 WORKDIR /
+
 COPY --from=builder /workspace/manager .
 
 USER 65532:65532
