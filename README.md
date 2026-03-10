@@ -46,7 +46,7 @@ The project allows for easy deployment using **Helm**. The chart includes all ne
     ```sh
     helm upgrade --install appl ./chart \
       --namespace {namespace} {--create-namespace} \ 
-      --set controllerManager.container.env.METRICS_API_URL="" \
+      --set controllerManager.container.env.MONITOR_API_URL="" \
       --set controllerManager.container.env.CLUSTER_NAME=""
     ```
 
