@@ -303,7 +303,7 @@ func applyHard(
 		}
 		return out, "no candidates passed hard constraints"
 	}
-	return out, "filtered and sorted; selected first per tiebreaker"
+	return out, "filtered; selected per tiebreaker"
 }
 
 // Ready-ratio fallback (0..1), rounded to 2 decimals for nicer status.
