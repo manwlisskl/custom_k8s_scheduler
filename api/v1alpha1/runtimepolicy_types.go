@@ -133,10 +133,6 @@ type RuntimePolicySpec struct {
 	// +optional
 	ClusterLatency *ClusterLatencyConstraint `json:"clusterLatency,omitempty"`
 
-	// Tie-breaker when multiple nodes pass hard constraints.
-	// +kubebuilder:validation:Enum=highest-green
-	// +optional
-	Tiebreaker string `json:"tiebreaker,omitempty"`
 	// Arbitrary workload labels for documentation/UI only (not used by controller).
 	// +optional
 	AppLabels map[string]string `json:"appLabels,omitempty"`
@@ -186,6 +182,13 @@ type ClusterMetricsSnapshot struct {
 	AvgLatencyMs *int64 `json:"avgLatencyMs,omitempty"`
 }
 
+// RejectedNode records a candidate that survived hard constraints but was not
+// selected as the winner by the vector-distance ranking.
+type RejectedNode struct {
+	Name   string `json:"name"`
+	Reason string `json:"reason"`
+}
+
 // RuntimePolicyStatus defines the observed state of RuntimePolicy.
 type RuntimePolicyStatus struct {
 	// +listType=map
@@ -195,6 +198,11 @@ type RuntimePolicyStatus struct {
 
 	// +optional
 	Candidates []NodeMetricsSnapshot `json:"candidates,omitempty"`
+
+	// RejectedNodes lists the candidates that passed hard constraints but were
+	// not chosen, together with a short human-readable reason.
+	// +optional
+	RejectedNodes []RejectedNode `json:"rejectedNodes,omitempty"`
 
 	// +optional
 	ChosenNode string `json:"chosenNode,omitempty"`

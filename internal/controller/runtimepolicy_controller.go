@@ -30,7 +30,6 @@ import (
 	"fmt"
 	"math"
 	"math/rand"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -145,8 +144,8 @@ func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 	filtered, reason := applyHard(rp.Spec, cands, clusterAvail, clusterAvgMs)
 	rp.Status.Reason = reason
 
-	// 5) choose sticky or new
-	chosen := r.selectNode(rp.Spec, filtered, rp.Status.ChosenNode)
+	// 5) choose best node via vector-distance soft ranking
+	chosen, rejected := r.selectNode(rp.Spec, filtered, rp.Status.ChosenNode, clusterAvgMs)
 
 	// 6) cap candidates in status
 	const maxCandidates = 50
@@ -162,6 +161,7 @@ func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 		}
 
 		latest.Status.Candidates = filtered
+		latest.Status.RejectedNodes = rejected
 		latest.Status.Cluster = enacteuv1alpha1.ClusterMetricsSnapshot{
 			Availability: formatRatioStr(clusterAvail),
 			AvgLatencyMs: clusterAvgMs,
@@ -340,76 +340,250 @@ func locationMatches(c enacteuv1alpha1.NodeMetricsSnapshot, lc *enacteuv1alpha1.
 	return okRegion && okZone
 }
 
-func sortCandidates(spec enacteuv1alpha1.RuntimePolicySpec, cs []enacteuv1alpha1.NodeMetricsSnapshot) {
-	switch spec.Tiebreaker {
-	case "highest-green":
-		sort.SliceStable(cs, func(i, j int) bool {
-			gi, gj := parseRatio(cs[i].GreenRatio), parseRatio(cs[j].GreenRatio)
-			if gi == nil && gj == nil {
-				return false
-			}
-			if gi == nil {
-				return false
-			}
-			if gj == nil {
-				return true
-			}
-			return *gi > *gj
-		})
+// ---------------------------------------------------------------------------
+// Soft-constraint vector-distance selection
+// ---------------------------------------------------------------------------
+
+// softVec is an ordered triple [latency (s), availability (0..1), green-energy (0..1)].
+// Latency is converted from milliseconds to seconds so all three dimensions
+// share the same order of magnitude and contribute equally to the distance.
+type softVec [3]float64
+
+// buildPolicyVector extracts the soft-constraint target values from the policy spec.
+//
+// Mapping rules:
+//   - latency      : ClusterLatency.MaxAvgMs (Soft mode) → converted to seconds; 0 if absent
+//   - availability : see inline comment; 0 if neither availability field is set
+//   - green-energy : GreenEnergy.MinRatio (Soft mode) parsed as ratio; 0 if absent
+//
+// If a dimension has no soft constraint, both the policy and every node receive 0
+// for that dimension, so the distance contribution is always 0 and the dimension
+// has no effect on ranking.
+func buildPolicyVector(spec enacteuv1alpha1.RuntimePolicySpec) softVec {
+	var v softVec
+
+	// [0] Latency (ms → s)
+	if spec.ClusterLatency != nil &&
+		spec.ClusterLatency.Mode == enacteuv1alpha1.Soft &&
+		spec.ClusterLatency.MaxAvgMs != nil {
+		v[0] = float64(*spec.ClusterLatency.MaxAvgMs) / 1000.0
 	}
+
+	// [1] Availability — combine NodeAvailability and ClusterAvailability.
+	//
+	// Both fields express an availability desire at different granularities:
+	//   NodeAvailability    → per-node uptime ratio (0..1)
+	//   ClusterAvailability → cluster-wide ready-node ratio (0..1)
+	//
+	// Combination rules:
+	//   both set  → average of the two (equal weight to each level)
+	//   one set   → use the available value directly
+	//   neither   → 0.0 (dimension has no effect on ranking)
+	if spec.Availability != nil {
+		na := parseRatio(spec.Availability.NodeAvailability)
+		ca := parseRatio(spec.Availability.ClusterAvailability)
+		switch {
+		case na != nil && ca != nil:
+			v[1] = (*na + *ca) / 2.0
+		case na != nil:
+			v[1] = *na
+		case ca != nil:
+			v[1] = *ca
+		}
+	}
+
+	// [2] Green energy
+	if spec.GreenEnergy != nil &&
+		spec.GreenEnergy.Mode == enacteuv1alpha1.Soft &&
+		spec.GreenEnergy.MinRatio != nil {
+		if f := parseRatio(spec.GreenEnergy.MinRatio); f != nil {
+			v[2] = *f
+		}
+	}
+
+	return v
 }
 
+// buildNodeVector extracts the corresponding metric values from a candidate node.
+//
+//   - [0] latency      : cluster-wide average (ms → s); 0 if unknown.
+//     Same value for all nodes — does not affect relative ranking
+//     but is included for a correct absolute distance figure.
+//   - [1] availability : per-node uptime ratio (0..1); 0 if unknown.
+//     This is what varies across nodes and drives the ranking for
+//     the availability dimension.  The cluster-level availability
+//     (ratio of ready nodes) is already enforced as a hard gate
+//     in applyHard() before we ever reach this function, so only
+//     the per-node metric is meaningful here.
+//   - [2] green-energy : label-based ratio (0..1); 0 if unknown.
+func buildNodeVector(ns enacteuv1alpha1.NodeMetricsSnapshot, clusterAvgMs *int64) softVec {
+	var v softVec
+
+	// [0] Latency (ms → s)
+	if clusterAvgMs != nil {
+		v[0] = float64(*clusterAvgMs) / 1000.0
+	}
+
+	// [1] Per-node availability ratio
+	if f := parseRatio(ns.Availability); f != nil {
+		v[1] = *f
+	}
+
+	// [2] Green energy ratio
+	if f := parseRatio(ns.GreenRatio); f != nil {
+		v[2] = *f
+	}
+
+	return v
+}
+
+// vecDist computes the 3D Euclidean distance: sqrt((x2-x1)^2 + (y2-y1)^2 + (z2-z1)^2).
+func vecDist(a, b softVec) float64 {
+	return math.Sqrt(
+		math.Pow(b[0]-a[0], 2) +
+			math.Pow(b[1]-a[1], 2) +
+			math.Pow(b[2]-a[2], 2),
+	)
+}
+
+// nodeScore pairs a candidate snapshot with its computed distance to the policy vector.
+type nodeScore struct {
+	snapshot enacteuv1alpha1.NodeMetricsSnapshot
+	distance float64
+}
+
+// selectNode picks the best node using vector-distance soft-constraint ranking:
+//
+//  1. Stickiness: if the current chosen node still passes hard constraints it is
+//     returned unchanged (no re-ranking needed).
+//
+//  2. For every candidate compute the Euclidean distance between its metric
+//     vector and the policy's soft-constraint vector.
+//
+//  3. The winner is the node with the lowest distance.
+//
+//  4. Ties on distance → prefer highest green ratio.
+//
+//  5. Ties on distance AND green ratio → random.
+//
+// All non-chosen candidates are returned as RejectedNodes with a brief reason.
 func (r *RuntimePolicyReconciler) selectNode(
 	spec enacteuv1alpha1.RuntimePolicySpec,
 	candidates []enacteuv1alpha1.NodeMetricsSnapshot,
 	current string,
-) string {
+	clusterAvgMs *int64,
+) (chosen string, rejected []enacteuv1alpha1.RejectedNode) {
 	if len(candidates) == 0 {
-		return ""
+		return "", nil
 	}
 
-	// 1) Stickiness: if the current chosen node is still valid, don't change it.
-	// This ensures the external deployment app doesn't see flip-flopping.
+	// 1) Stickiness: keep current node if it is still a valid candidate.
+	// We still compute the full ranking so that RejectedNodes stays accurate.
+	stickyValid := false
 	if current != "" {
 		for _, c := range candidates {
 			if c.Name == current {
-				return current
+				stickyValid = true
+				break
 			}
 		}
 	}
+	if stickyValid {
+		// Build rejected list: all non-current nodes, reason = sticky
+		for _, c := range candidates {
+			if c.Name != current {
+				rejected = append(rejected, enacteuv1alpha1.RejectedNode{
+					Name:   c.Name,
+					Reason: fmt.Sprintf("not selected: sticky with current node %q", current),
+				})
+			}
+		}
+		return current, rejected
+	}
 
-	// 2) Selection: If we are here, we need a fresh pick (initial or current node died/failed constraints)
-	sortCandidates(spec, candidates)
+	// 2) Compute distances from the policy soft-constraint vector.
+	pv := buildPolicyVector(spec)
+	scores := make([]nodeScore, len(candidates))
+	for i, c := range candidates {
+		nv := buildNodeVector(c, clusterAvgMs)
+		scores[i] = nodeScore{snapshot: c, distance: vecDist(pv, nv)}
+	}
 
-	// 3) Random tie-break: group all nodes that are as good as candidates[0]
-	best := []string{candidates[0].Name}
-	for i := 1; i < len(candidates); i++ {
-		if isAsGoodAs(spec, candidates[0], candidates[i]) {
-			best = append(best, candidates[i].Name)
-		} else {
-			break
+	// 3) Find the minimum distance.
+	minDist := scores[0].distance
+	for _, s := range scores[1:] {
+		if s.distance < minDist {
+			minDist = s.distance
 		}
 	}
 
-	rand.Seed(time.Now().UnixNano())
-	return best[rand.Intn(len(best))]
+	// 4) Collect all nodes that share the minimum distance (within floating-point tolerance).
+	const eps = 1e-9
+	var winners []nodeScore
+	for _, s := range scores {
+		if math.Abs(s.distance-minDist) <= eps {
+			winners = append(winners, s)
+		}
+	}
+
+	// 5) Among winners, prefer the highest green ratio.
+	bestGreen := greenRatioOf(winners[0].snapshot)
+	for _, w := range winners[1:] {
+		if g := greenRatioOf(w.snapshot); g > bestGreen {
+			bestGreen = g
+		}
+	}
+	var finalists []nodeScore
+	for _, w := range winners {
+		if math.Abs(greenRatioOf(w.snapshot)-bestGreen) <= eps {
+			finalists = append(finalists, w)
+		}
+	}
+
+	// 6) Random tie-break among finalists.
+	rand.Seed(time.Now().UnixNano()) //nolint:staticcheck
+	winner := finalists[rand.Intn(len(finalists))]
+	chosen = winner.snapshot.Name
+
+	// 7) Build RejectedNodes for every non-chosen candidate.
+	winnerSet := map[string]struct{}{chosen: {}}
+	for _, s := range scores {
+		if _, ok := winnerSet[s.snapshot.Name]; ok {
+			continue
+		}
+		var reason string
+		switch {
+		case math.Abs(s.distance-minDist) > eps:
+			// Lost on distance
+			reason = fmt.Sprintf("distance %.6f > winner %.6f", s.distance, minDist)
+		case math.Abs(greenRatioOf(s.snapshot)-bestGreen) > eps:
+			// Tied distance but lost on green ratio
+			reason = fmt.Sprintf(
+				"distance tied (%.6f) but green ratio %.3f < winner %.3f",
+				s.distance, greenRatioOf(s.snapshot), bestGreen,
+			)
+		default:
+			// Fully tied — lost random draw
+			reason = fmt.Sprintf(
+				"distance and green ratio tied (%.6f / %.3f); lost random draw",
+				s.distance, greenRatioOf(s.snapshot),
+			)
+		}
+		rejected = append(rejected, enacteuv1alpha1.RejectedNode{
+			Name:   s.snapshot.Name,
+			Reason: reason,
+		})
+	}
+
+	return chosen, rejected
 }
 
-func isAsGoodAs(spec enacteuv1alpha1.RuntimePolicySpec, a, b enacteuv1alpha1.NodeMetricsSnapshot) bool {
-	switch spec.Tiebreaker {
-	case "highest-green":
-		ga, gb := parseRatio(a.GreenRatio), parseRatio(b.GreenRatio)
-		if ga == nil && gb == nil {
-			return true
-		}
-		if ga != nil && gb != nil && *ga == *gb {
-			return true
-		}
-		return false
-	default:
-		// Without a tiebreaker, all candidates are considered equal
-		return true
+// greenRatioOf safely parses the GreenRatio label value; returns 0 if absent or invalid.
+func greenRatioOf(ns enacteuv1alpha1.NodeMetricsSnapshot) float64 {
+	if f := parseRatio(ns.GreenRatio); f != nil {
+		return *f
 	}
+	return 0
 }
 
 func setAvailableCondition(rp *enacteuv1alpha1.RuntimePolicy, ok bool) {
