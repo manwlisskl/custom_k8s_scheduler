@@ -161,16 +161,19 @@ type AICompliance struct {
 }
 
 type NodeMetricsSnapshot struct {
-	Name   string `json:"name"`
+	Name string `json:"name"`
+
+	// characteristics
 	Ready  bool   `json:"ready"`
 	Region string `json:"region,omitempty"`
 	Zone   string `json:"zone,omitempty"`
-	// green ratio 0..1 serialized as string (from label)
+
+	// metrics
 	// +kubebuilder:validation:Pattern=`^(0(\.\d+)?|1(\.0+)?)$`
 	GreenRatio *string `json:"greenRatio,omitempty"`
-	// availability ratio 0..1 serialized as string
 	// +kubebuilder:validation:Pattern=`^(0(\.\d+)?|1(\.0+)?)$`
 	Availability *string `json:"availability,omitempty"`
+
 	// scoring result (vector distance)
 	// +optional
 	Score *string `json:"score,omitempty"`

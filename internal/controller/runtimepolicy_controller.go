@@ -145,7 +145,10 @@ func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 	rp.Status.Reason = reason
 
 	// 5) choose best node via vector-distance soft ranking
-	chosen, rejected := r.selectNode(rp.Spec, filtered, rp.Status.ChosenNode, clusterAvgMs)
+	chosen, rejected, selectionDetail := r.selectNode(rp.Spec, filtered, rp.Status.ChosenNode, clusterAvgMs)
+	if chosen != "" {
+		reason = fmt.Sprintf("Hard constraints passed; %s", selectionDetail)
+	}
 
 	// 6) cap candidates in status
 	const maxCandidates = 50
@@ -467,38 +470,31 @@ type nodeScore struct {
 //  5. Ties on distance AND green ratio → random.
 //
 // All non-chosen candidates are returned as RejectedNodes with a brief reason.
-// selectNode picks the best node using vector-distance soft-constraint ranking.
-// Optimized version: "Higher is Better" for Green Energy and Availability.
 func (r *RuntimePolicyReconciler) selectNode(
 	spec enacteuv1alpha1.RuntimePolicySpec,
 	candidates []enacteuv1alpha1.NodeMetricsSnapshot,
 	current string,
 	clusterAvgMs *int64,
-) (chosen string, rejected []enacteuv1alpha1.RejectedNode) {
+) (chosen string, rejected []enacteuv1alpha1.RejectedNode, detail string) {
 	if len(candidates) == 0 {
-		return "", nil
+		return "", nil, "no valid candidates"
 	}
 
+	// 1) Compute adjusted distances for ALL candidates.
 	pv := buildPolicyVector(spec)
 	scores := make([]nodeScore, len(candidates))
-
-	// 1) Compute adjusted distances for ALL candidates.
 	for i := range candidates {
-		// Get raw node metrics
 		nv := buildNodeVector(candidates[i], clusterAvgMs)
 
-		// ADJUSTED LOGIC:
-		// If the node is better than the policy target, we treat it as an exact match
-		// to bring the distance contribution for that dimension to zero.
 		var adjustedNodeVec softVec
 		for dim := 0; dim < len(pv); dim++ {
-			if dim == 1 || dim == 2 { // Availability [1] and Green Energy [2] (Higher is better)
+			if dim == 1 || dim == 2 { // Availability and Green Energy
 				if nv[dim] >= pv[dim] && pv[dim] > 0 {
 					adjustedNodeVec[dim] = pv[dim]
 				} else {
 					adjustedNodeVec[dim] = nv[dim]
 				}
-			} else if dim == 0 { // Latency [0] (Lower is better)
+			} else if dim == 0 { // Latency
 				if nv[dim] <= pv[dim] && pv[dim] > 0 {
 					adjustedNodeVec[dim] = pv[dim]
 				} else {
@@ -507,15 +503,12 @@ func (r *RuntimePolicyReconciler) selectNode(
 			}
 		}
 
-		// Calculate distance using the adjusted vector
 		dist := vecDist(pv, adjustedNodeVec)
 		scoreStr := fmt.Sprintf("%.6f", dist)
 		candidates[i].Score = &scoreStr
 		scores[i] = nodeScore{snapshot: candidates[i], distance: dist}
 	}
 
-	// 2) Stickiness: keep current node if it is still a valid candidate AND in the top tier.
-	// (Check if current node distance is essentially zero or equal to the new minimum)
 	const eps = 1e-9
 	minDist := scores[0].distance
 	for _, s := range scores[1:] {
@@ -524,69 +517,94 @@ func (r *RuntimePolicyReconciler) selectNode(
 		}
 	}
 
-	if current != "" {
-		for _, s := range scores {
-			if s.snapshot.Name == current && math.Abs(s.distance-minDist) <= eps {
-				// Current node is still one of the "best" choices; keep it.
-				for _, c := range candidates {
-					if c.Name != current {
-						rejected = append(rejected, enacteuv1alpha1.RejectedNode{
-							Name:   c.Name,
-							Reason: fmt.Sprintf("not selected: sticky with current node %q", current),
-						})
-					}
-				}
-				return current, rejected
+	// 2) Find all winners (those with the minimum distance).
+	var winners []nodeScore
+	var currentScore *nodeScore
+	for i := range scores {
+		if math.Abs(scores[i].distance-minDist) <= eps {
+			winners = append(winners, scores[i])
+		}
+		if scores[i].snapshot.Name == current {
+			currentScore = &scores[i]
+		}
+	}
+
+	// 3) Decision logic
+	var selectionReason string
+	if currentScore != nil && math.Abs(currentScore.distance-minDist) <= eps {
+		// Rule: current node wins if it's among the best performers
+		chosen = current
+		selectionReason = "retained existing node (stickiness)"
+	} else {
+		// Rule: Tie-break among absolute winners
+		bestGreen := greenRatioOf(winners[0].snapshot)
+		for _, w := range winners[1:] {
+			if g := greenRatioOf(w.snapshot); g > bestGreen {
+				bestGreen = g
+			}
+		}
+
+		var finalists []nodeScore
+		for _, w := range winners {
+			if math.Abs(greenRatioOf(w.snapshot)-bestGreen) <= eps {
+				finalists = append(finalists, w)
+			}
+		}
+
+		if currentScore != nil {
+			selectionReason = "switched node: current node lost on distance"
+		} else {
+			selectionReason = "initial selection"
+		}
+
+		if len(finalists) > 1 {
+			rand.Seed(time.Now().UnixNano()) //nolint:staticcheck
+			winner := finalists[rand.Intn(len(finalists))]
+			chosen = winner.snapshot.Name
+			selectionReason += " (random draw tie-breaker)"
+		} else {
+			chosen = finalists[0].snapshot.Name
+			if len(winners) > 1 {
+				selectionReason += " (green ratio tie-breaker)"
 			}
 		}
 	}
 
-	// 3) Find all winners (those with the minimum distance).
-	var winners []nodeScore
-	for _, s := range scores {
-		if math.Abs(s.distance-minDist) <= eps {
-			winners = append(winners, s)
-		}
-	}
-
-	// 4) Tie-break among winners: prefer highest green ratio.
-	bestGreen := greenRatioOf(winners[0].snapshot)
-	for _, w := range winners[1:] {
-		if g := greenRatioOf(w.snapshot); g > bestGreen {
-			bestGreen = g
-		}
-	}
-
-	var finalists []nodeScore
-	for _, w := range winners {
-		if math.Abs(greenRatioOf(w.snapshot)-bestGreen) <= eps {
-			finalists = append(finalists, w)
-		}
-	}
-
-	// 5) Random tie-break among finalists.
-	rand.Seed(time.Now().UnixNano()) //nolint:staticcheck
-	winner := finalists[rand.Intn(len(finalists))]
-	chosen = winner.snapshot.Name
-
-	// 6) Build RejectedNodes reasons.
+	// 4) Build RejectedNodes reasons with full transparency
 	for _, s := range scores {
 		if s.snapshot.Name == chosen {
 			continue
 		}
+
 		var reason string
-		if math.Abs(s.distance-minDist) > eps {
+		switch {
+		case math.Abs(s.distance-minDist) > eps:
 			reason = fmt.Sprintf("distance %.6f > winner %.6f", s.distance, minDist)
-		} else {
-			reason = "lost tie-breaker (green ratio or random draw)"
+		case chosen == current && s.snapshot.Name != current:
+			reason = fmt.Sprintf("distance tied (%.6f) but winner %q was retained due to stickiness", s.distance, current)
+		case math.Abs(greenRatioOf(s.snapshot)-greenRatioOf(nodeByName(candidates, chosen))) > eps:
+			reason = fmt.Sprintf("distance tied (%.6f) but green ratio %.3f < winner %.3f", s.distance, greenRatioOf(s.snapshot), greenRatioOf(nodeByName(candidates, chosen)))
+		default:
+			reason = "distance and green ratio tied; lost random draw"
 		}
+
 		rejected = append(rejected, enacteuv1alpha1.RejectedNode{
 			Name:   s.snapshot.Name,
 			Reason: reason,
 		})
 	}
 
-	return chosen, rejected
+	return chosen, rejected, selectionReason
+}
+
+// helper to find a snapshot in a slice
+func nodeByName(nodes []enacteuv1alpha1.NodeMetricsSnapshot, name string) enacteuv1alpha1.NodeMetricsSnapshot {
+	for _, n := range nodes {
+		if n.Name == name {
+			return n
+		}
+	}
+	return enacteuv1alpha1.NodeMetricsSnapshot{}
 }
 
 // greenRatioOf safely parses the GreenRatio label value; returns 0 if absent or invalid.
