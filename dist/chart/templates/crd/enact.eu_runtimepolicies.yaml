@@ -49,9 +49,6 @@ spec:
       status: {}
     schema:
       openAPIV3Schema:
-        type: object
-        required:
-        - spec
         properties:
           apiVersion:
             description: |-
@@ -72,7 +69,6 @@ spec:
             type: object
           spec:
             description: RuntimePolicySpec defines the desired state of RuntimePolicy
-            type: object
             properties:
               aiCompliance:
                 description: Declarative AI compliance preferences.
@@ -89,39 +85,22 @@ spec:
                       under those frameworks (e.g., "High", "Minimal").
                     type: string
                 type: object
-              nodeSelector:
-                type: object
+              appLabels:
                 additionalProperties:
                   type: string
-              cpu:
+                description: Arbitrary workload labels for documentation/UI only (not
+                  used by controller).
                 type: object
-                properties:
-                  max:
-                    type: string
-                  min:
-                    type: string
-              memory:
-                type: object
-                properties:
-                  max:
-                    type: string
-                  min:
-                    type: string
-              gpu:
-                type: object
-                properties:
-                  memory:
-                    description: 'For now: stored as-is in the CR (e.g., "40Gi")'
-                    type: string
-                  model:
-                    description: |-
-                      If specified, AC must find a node with this exact capability (future logic).
-                      For now: stored as-is in the CR.
-                    type: string
+              appNamespace:
+                description: |-
+                  (Decorative) Namespace of the application this policy refers to.
+                  Not used by the controller logic.
+                maxLength: 63
+                pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
+                type: string
               availability:
                 description: 'NOTE: json tags must be lowerCamelCase; changed to strings
                   with regex 0..1.'
-                type: object
                 properties:
                   clusterAvailability:
                     description: Cluster availability minimum [0..1] as string
@@ -135,8 +114,52 @@ spec:
                   requireReady:
                     description: Require NodeReady == True
                     type: boolean
-              location:
                 type: object
+              clusterLatency:
+                properties:
+                  maxAvgMs:
+                    description: Max average cluster RTT in ms (computed by the operator
+                      periodically).
+                    format: int64
+                    type: integer
+                  mode:
+                    enum:
+                    - Hard
+                    - Soft
+                    type: string
+                type: object
+              cpu:
+                properties:
+                  max:
+                    type: string
+                  min:
+                    type: string
+                type: object
+              gpu:
+                properties:
+                  memory:
+                    description: 'For now: stored as-is in the CR (e.g., "40Gi")'
+                    type: string
+                  model:
+                    description: |-
+                      If specified, AC must find a node with this exact capability (future logic).
+                      For now: stored as-is in the CR.
+                    type: string
+                type: object
+              greenEnergy:
+                properties:
+                  minRatio:
+                    description: Minimum renewable share ratio [0..1] as string (e.g.,
+                      "0.6" == 60%)
+                    pattern: ^(0(\.\d+)?|1(\.0+)?)$
+                    type: string
+                  mode:
+                    enum:
+                    - Hard
+                    - Soft
+                    type: string
+                type: object
+              location:
                 properties:
                   mode:
                     enum:
@@ -153,53 +176,21 @@ spec:
                     items:
                       type: string
                     type: array
-              greenEnergy:
                 type: object
+              memory:
                 properties:
-                  minRatio:
-                    description: Minimum renewable share ratio [0..1] as string (e.g.,
-                      "0.6" == 60%)
-                    pattern: ^(0(\.\d+)?|1(\.0+)?)$
+                  max:
                     type: string
-                  mode:
-                    enum:
-                    - Hard
-                    - Soft
+                  min:
                     type: string
-              clusterLatency:
                 type: object
-                properties:
-                  maxAvgMs:
-                    description: Max average cluster RTT in ms (computed by the operator
-                      periodically).
-                    format: int64
-                    type: integer
-                  mode:
-                    enum:
-                    - Hard
-                    - Soft
-                    type: string
-              tiebreaker:
-                description: Tie-breaker when multiple nodes pass hard constraints.
-                enum:
-                - highest-green
-                type: string
-              appLabels:
+              nodeSelector:
                 additionalProperties:
                   type: string
-                description: Arbitrary workload labels for documentation/UI only (not
-                  used by controller).
                 type: object
-              appNamespace:
-                description: |-
-                  (Decorative) Namespace of the application this policy refers to.
-                  Not used by the controller logic.
-                maxLength: 63
-                pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
-                type: string
+            type: object
           status:
             description: RuntimePolicyStatus defines the observed state of RuntimePolicy.
-            type: object
             properties:
               candidates:
                 items:
@@ -217,6 +208,9 @@ spec:
                     ready:
                       type: boolean
                     region:
+                      type: string
+                    score:
+                      description: scoring result (vector distance)
                       type: string
                     zone:
                       type: string
@@ -304,4 +298,26 @@ spec:
                 x-kubernetes-list-type: map
               reason:
                 type: string
+              rejectedNodes:
+                description: |-
+                  RejectedNodes lists the candidates that passed hard constraints but were
+                  not chosen, together with a short human-readable reason.
+                items:
+                  description: |-
+                    RejectedNode records a candidate that survived hard constraints but was not
+                    selected as the winner by the vector-distance ranking.
+                  properties:
+                    name:
+                      type: string
+                    reason:
+                      type: string
+                  required:
+                  - name
+                  - reason
+                  type: object
+                type: array
+            type: object
+        required:
+        - spec
+        type: object
 {{- end }}

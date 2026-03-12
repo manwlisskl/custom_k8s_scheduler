@@ -156,11 +156,6 @@ spec:
                 additionalProperties:
                   type: string
                 type: object
-              tiebreaker:
-                description: Tie-breaker when multiple nodes pass hard constraints.
-                enum:
-                - highest-green
-                type: string
             type: object
           status:
             description: RuntimePolicyStatus defines the observed state of RuntimePolicy.
@@ -181,6 +176,9 @@ spec:
                     ready:
                       type: boolean
                     region:
+                      type: string
+                    score:
+                      description: scoring result (vector distance)
                       type: string
                     zone:
                       type: string
@@ -268,6 +266,24 @@ spec:
                 x-kubernetes-list-type: map
               reason:
                 type: string
+              rejectedNodes:
+                description: |-
+                  RejectedNodes lists the candidates that passed hard constraints but were
+                  not chosen, together with a short human-readable reason.
+                items:
+                  description: |-
+                    RejectedNode records a candidate that survived hard constraints but was not
+                    selected as the winner by the vector-distance ranking.
+                  properties:
+                    name:
+                      type: string
+                    reason:
+                      type: string
+                  required:
+                  - name
+                  - reason
+                  type: object
+                type: array
             type: object
         required:
         - spec
