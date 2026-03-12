@@ -171,6 +171,9 @@ type NodeMetricsSnapshot struct {
 	// availability ratio 0..1 serialized as string
 	// +kubebuilder:validation:Pattern=`^(0(\.\d+)?|1(\.0+)?)$`
 	Availability *string `json:"availability,omitempty"`
+	// scoring result (vector distance)
+	// +optional
+	Score *string `json:"score,omitempty"`
 }
 
 type ClusterMetricsSnapshot struct {

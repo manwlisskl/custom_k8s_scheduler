@@ -477,8 +477,20 @@ func (r *RuntimePolicyReconciler) selectNode(
 		return "", nil
 	}
 
-	// 1) Stickiness: keep current node if it is still a valid candidate.
-	// We still compute the full ranking so that RejectedNodes stays accurate.
+	// 1) Compute distances from the policy soft-constraint vector for ALL candidates.
+	// Storing them in candidates[i].Score makes them visible in the status.
+	pv := buildPolicyVector(spec)
+	scores := make([]nodeScore, len(candidates))
+	for i := range candidates {
+		nv := buildNodeVector(candidates[i], clusterAvgMs)
+		dist := vecDist(pv, nv)
+		scoreStr := fmt.Sprintf("%.6f", dist)
+		candidates[i].Score = &scoreStr
+		scores[i] = nodeScore{snapshot: candidates[i], distance: dist}
+	}
+
+	// 2) Stickiness: keep current node if it is still a valid candidate.
+	// We already computed scores above so the status remains detailed.
 	stickyValid := false
 	if current != "" {
 		for _, c := range candidates {
@@ -499,14 +511,6 @@ func (r *RuntimePolicyReconciler) selectNode(
 			}
 		}
 		return current, rejected
-	}
-
-	// 2) Compute distances from the policy soft-constraint vector.
-	pv := buildPolicyVector(spec)
-	scores := make([]nodeScore, len(candidates))
-	for i, c := range candidates {
-		nv := buildNodeVector(c, clusterAvgMs)
-		scores[i] = nodeScore{snapshot: c, distance: vecDist(pv, nv)}
 	}
 
 	// 3) Find the minimum distance.
