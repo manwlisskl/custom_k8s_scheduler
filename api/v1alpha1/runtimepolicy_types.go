@@ -27,6 +27,8 @@ package v1alpha1
 
 import (
 	"fmt"
+	"math"
+
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -297,6 +299,43 @@ func (r *RuntimePolicy) PassesHard(m *NodeMetrics, clusterAvail float64, cluster
 	// Note: CPU/Memory constraints could be added here if node metrics included them.
 
 	return true, ""
+}
+
+func (r *RuntimePolicy) CalculateScore(m *NodeMetrics, clusterAvgMs *int64) float64 {
+	spec := r.Spec
+	var sumSq float64
+
+	// 1. Latency (Lower is better): Penalize if actual > target
+	if spec.ClusterLatency != nil && spec.ClusterLatency.MaxAvgMs != nil {
+		target := float64(*spec.ClusterLatency.MaxAvgMs)
+		actual := 0.0
+		if clusterAvgMs != nil {
+			actual = float64(*clusterAvgMs)
+		}
+		// Only penalize if actual > target (0-clipping)
+		diff := math.Max(0, actual-target)
+		sumSq += diff * diff
+	}
+
+	// 2. Availability (Higher is better): Penalize if actual < target
+	if spec.Availability != nil && spec.Availability.NodeAvailability != nil {
+		target := *spec.Availability.NodeAvailability
+		actual := m.Availability
+		// Only penalize if actual < target (0-clipping)
+		diff := math.Max(0, target-actual)
+		sumSq += diff * diff
+	}
+
+	// 3. Green Energy (Higher is better): Penalize if actual < target
+	if spec.GreenEnergy != nil && spec.GreenEnergy.MinRatio != nil {
+		target := *spec.GreenEnergy.MinRatio
+		actual := m.GreenRatio
+		// Only penalize if actual < target (0-clipping)
+		diff := math.Max(0, target-actual)
+		sumSq += diff * diff
+	}
+
+	return math.Sqrt(sumSq)
 }
 
 func init() {

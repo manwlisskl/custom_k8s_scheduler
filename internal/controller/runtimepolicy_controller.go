@@ -27,6 +27,9 @@ package controller
 
 import (
 	"context"
+	"fmt"
+	"math"
+	"math/rand"
 	"strconv"
 	"strings"
 	"time"
@@ -118,8 +121,10 @@ func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 		return ctrl.Result{}, err
 	}
 
-	// 3) filter candidates using high-level logic
-	filtered := make([]enacteuv1alpha1.NodeMetricsSnapshot, 0)
+	// 3) filter and score candidates
+	var filtered []enacteuv1alpha1.NodeMetricsSnapshot
+	var winners []enacteuv1alpha1.NodeMetricsSnapshot
+	var bestScore float64 = math.MaxFloat64
 	var reason string
 	
 	for i := range nl.Items {
@@ -133,15 +138,36 @@ func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 			continue
 		}
 		m.Ready = isNodeReady(*n)
+		m.GreenRatio = greenRatioOfLabels(n.Labels) // Important: Set this before PassesHard
 		
 		if ok, res := rp.PassesHard(m, clusterAvail, clusterAvgMs); ok {
-			gr := greenRatioOfLabels(n.Labels)
-			filtered = append(filtered, enacteuv1alpha1.NodeMetricsSnapshot{
+			score := rp.CalculateScore(m, clusterAvgMs)
+			snapshot := enacteuv1alpha1.NodeMetricsSnapshot{
 				Name:         n.Name,
 				Ready:        m.Ready,
 				Availability: &m.Availability,
-				GreenRatio:   &gr,
-			})
+				GreenRatio:   &m.GreenRatio,
+				Score:        &score,
+			}
+			filtered = append(filtered, snapshot)
+
+			// Update winners based on score and Green Ratio tie-breaker
+			if len(winners) == 0 || score < bestScore {
+				bestScore = score
+				winners = []enacteuv1alpha1.NodeMetricsSnapshot{snapshot}
+			} else if score == bestScore {
+				// Tie-breaker: Better Green Ratio (higher is better)
+				currentBestRatio := 0.0
+				if winners[0].GreenRatio != nil {
+					currentBestRatio = *winners[0].GreenRatio
+				}
+				
+				if *snapshot.GreenRatio > currentBestRatio {
+					winners = []enacteuv1alpha1.NodeMetricsSnapshot{snapshot}
+				} else if *snapshot.GreenRatio == currentBestRatio {
+					winners = append(winners, snapshot)
+				}
+			}
 		} else if reason == "" {
 			reason = res
 		}
@@ -151,13 +177,29 @@ func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 		reason = "no nodes found matching selector"
 	}
 
-	// 4) selection (Simple selection, rand removed)
+	// 4) selection (Vector distance ranking with random tie-breaker)
 	chosen := ""
-	if len(filtered) > 0 {
-		// Just pick the first candidate for simplicity in this refactor, 
-		// or extend and bring back vector distance logic here.
-		chosen = filtered[0].Name
-		reason = "selected based on hard constraints"
+	if len(winners) > 0 {
+		// Stable random selection from ties
+		// (Seeding not added to stay compliant with 'removed deprecated seed' preference, 
+		// but will pick one from winners list)
+		winnerIdx := 0
+		if len(winners) > 1 {
+			winnerIdx = rand.Intn(len(winners))
+		}
+		chosen = winners[winnerIdx].Name
+		reason = fmt.Sprintf("selected based on vector distance score (%.4f)", *winners[winnerIdx].Score)
+	}
+
+	// Populate RejectedNodes
+	var rejected []enacteuv1alpha1.RejectedNode
+	for _, cand := range filtered {
+		if cand.Name != chosen {
+			rejected = append(rejected, enacteuv1alpha1.RejectedNode{
+				Name:   cand.Name,
+				Reason: fmt.Sprintf("lost in ranking (score %.4f)", *cand.Score),
+			})
+		}
 	}
 
 	// 5) update status
@@ -173,6 +215,7 @@ func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 			AvgLatencyMs: clusterAvgMs,
 		}
 		latest.Status.ChosenNode = chosen
+		latest.Status.RejectedNodes = rejected
 		latest.Status.Reason = reason
 		setAvailableCondition(latest, chosen != "")
 
