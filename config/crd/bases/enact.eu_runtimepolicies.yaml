@@ -67,18 +67,19 @@ spec:
                 pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
                 type: string
               availability:
-                description: 'NOTE: json tags must be lowerCamelCase; changed to strings
-                  with regex 0..1.'
+                description: 'NOTE: json tags must be lowerCamelCase.'
                 properties:
                   clusterAvailability:
-                    description: Cluster availability minimum [0..1] as string
-                    pattern: ^(0(\.\d+)?|1(\.0+)?)$
-                    type: string
+                    description: Cluster availability minimum [0..1]
+                    maximum: 1
+                    minimum: 0
+                    type: number
                   nodeAvailability:
                     description: Minimum per-node availability over the lookback window
-                      (ratio 0..1) as string
-                    pattern: ^(0(\.\d+)?|1(\.0+)?)$
-                    type: string
+                      (ratio 0..1)
+                    maximum: 1
+                    minimum: 0
+                    type: number
                   requireReady:
                     description: Require NodeReady == True
                     type: boolean
@@ -99,9 +100,9 @@ spec:
               cpu:
                 properties:
                   max:
-                    type: string
+                    type: number
                   min:
-                    type: string
+                    type: number
                 type: object
               gpu:
                 properties:
@@ -117,10 +118,11 @@ spec:
               greenEnergy:
                 properties:
                   minRatio:
-                    description: Minimum renewable share ratio [0..1] as string (e.g.,
-                      "0.6" == 60%)
-                    pattern: ^(0(\.\d+)?|1(\.0+)?)$
-                    type: string
+                    description: Minimum renewable share ratio [0..1] (e.g., 0.6 ==
+                      60%)
+                    maximum: 1
+                    minimum: 0
+                    type: number
                   mode:
                     enum:
                     - Hard
@@ -148,9 +150,9 @@ spec:
               memory:
                 properties:
                   max:
-                    type: string
+                    type: number
                   min:
-                    type: string
+                    type: number
                 type: object
               nodeSelector:
                 additionalProperties:
@@ -164,22 +166,24 @@ spec:
                 items:
                   properties:
                     availability:
-                      description: availability ratio 0..1 serialized as string
-                      pattern: ^(0(\.\d+)?|1(\.0+)?)$
-                      type: string
+                      maximum: 1
+                      minimum: 0
+                      type: number
                     greenRatio:
-                      description: green ratio 0..1 serialized as string (from label)
-                      pattern: ^(0(\.\d+)?|1(\.0+)?)$
-                      type: string
+                      description: metrics
+                      maximum: 1
+                      minimum: 0
+                      type: number
                     name:
                       type: string
                     ready:
+                      description: characteristics
                       type: boolean
                     region:
                       type: string
                     score:
                       description: scoring result (vector distance)
-                      type: string
+                      type: number
                     zone:
                       type: string
                   required:
@@ -194,9 +198,10 @@ spec:
               cluster:
                 properties:
                   availability:
-                    description: ratio 0..1 serialized as string
-                    pattern: ^(0(\.\d+)?|1(\.0+)?)$
-                    type: string
+                    description: ratio 0..1
+                    maximum: 1
+                    minimum: 0
+                    type: number
                   avgLatencyMs:
                     description: 'New: operator’s last measured cluster avg latency
                       (ms) over the window.'

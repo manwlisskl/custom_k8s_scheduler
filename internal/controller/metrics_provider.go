@@ -25,20 +25,23 @@ Contributors:
 
 package controller
 
-import "context"
+import (
+	"context"
+	enacteuv1alpha1 "gitlab.ithaca.ece.uowm.gr/enact/application-policy-model-validator/api/v1alpha1"
+)
 
 // MetricsProvider abstracts how we fetch dynamic metrics.
 type MetricsProvider interface {
-	ClusterAvgLatencyMs(ctx context.Context) (*int64, error)
+	GetNodeMetrics(ctx context.Context, nodeName string) (*enacteuv1alpha1.NodeMetrics, error)
+	GetClusterLatency(ctx context.Context) (*int64, error)
+	GetClusterAvailability(ctx context.Context) (*float64, error)
 }
 
 // NoopMetrics returns no dynamic metrics.
 type NoopMetrics struct{}
 
-func (NoopMetrics) ClusterAvgLatencyMs(context.Context) (*int64, error) { return nil, nil }
-
-// TimeAvailabilityProvider adds time-window availability as ratio (0..1).
-type TimeAvailabilityProvider interface {
-	ClusterAvailability(ctx context.Context) (*float64, error)
-	NodeAvailability(ctx context.Context, nodeName string) (*float64, error)
+func (NoopMetrics) GetNodeMetrics(ctx context.Context, nodeName string) (*enacteuv1alpha1.NodeMetrics, error) {
+	return &enacteuv1alpha1.NodeMetrics{Name: nodeName, Ready: true, Availability: 1.0, GreenRatio: 0.0}, nil
 }
+func (NoopMetrics) GetClusterLatency(context.Context) (*int64, error)       { return nil, nil }
+func (NoopMetrics) GetClusterAvailability(context.Context) (*float64, error) { return nil, nil }

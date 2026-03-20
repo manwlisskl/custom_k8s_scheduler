@@ -26,6 +26,7 @@ Contributors:
 package v1alpha1
 
 import (
+	"fmt"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -36,21 +37,23 @@ const (
 	Soft HardSoft = "Soft"
 )
 
-// NOTE: json tags must be lowerCamelCase; changed to strings with regex 0..1.
+// NOTE: json tags must be lowerCamelCase.
 type AvailabilityConstraint struct {
 	// Require NodeReady == True
 	// +optional
 	RequireReady *bool `json:"requireReady,omitempty"`
 
-	// Cluster availability minimum [0..1] as string
-	// +kubebuilder:validation:Pattern=`^(0(\.\d+)?|1(\.0+)?)$`
+	// Cluster availability minimum [0..1]
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:validation:Maximum=1
 	// +optional
-	ClusterAvailability *string `json:"clusterAvailability,omitempty"`
+	ClusterAvailability *float64 `json:"clusterAvailability,omitempty"`
 
-	// Minimum per-node availability over the lookback window (ratio 0..1) as string
-	// +kubebuilder:validation:Pattern=`^(0(\.\d+)?|1(\.0+)?)$`
+	// Minimum per-node availability over the lookback window (ratio 0..1)
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:validation:Maximum=1
 	// +optional
-	NodeAvailability *string `json:"nodeAvailability,omitempty"`
+	NodeAvailability *float64 `json:"nodeAvailability,omitempty"`
 }
 
 type GPURequest struct {
@@ -66,18 +69,18 @@ type GPURequest struct {
 
 type CPUConstraint struct {
 	// +optional
-	Min string `json:"min,omitempty"`
+	Min *float64 `json:"min,omitempty"`
 
 	// +optional
-	Max string `json:"max,omitempty"`
+	Max *float64 `json:"max,omitempty"`
 }
 
 type MemoryConstraint struct {
 	// +optional
-	Min string `json:"min,omitempty"`
+	Min *float64 `json:"min,omitempty"`
 
 	// +optional
-	Max string `json:"max,omitempty"`
+	Max *float64 `json:"max,omitempty"`
 }
 
 type LocationConstraint struct {
@@ -92,10 +95,11 @@ type LocationConstraint struct {
 }
 
 type GreenEnergyConstraint struct {
-	// Minimum renewable share ratio [0..1] as string (e.g., "0.6" == 60%)
-	// +kubebuilder:validation:Pattern=`^(0(\.\d+)?|1(\.0+)?)$`
+	// Minimum renewable share ratio [0..1] (e.g., 0.6 == 60%)
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:validation:Maximum=1
 	// +optional
-	MinRatio *string `json:"minRatio,omitempty"`
+	MinRatio *float64 `json:"minRatio,omitempty"`
 	// +kubebuilder:validation:Enum=Hard;Soft
 	// +optional
 	Mode HardSoft `json:"mode,omitempty"`
@@ -169,23 +173,36 @@ type NodeMetricsSnapshot struct {
 	Zone   string `json:"zone,omitempty"`
 
 	// metrics
-	// +kubebuilder:validation:Pattern=`^(0(\.\d+)?|1(\.0+)?)$`
-	GreenRatio *string `json:"greenRatio,omitempty"`
-	// +kubebuilder:validation:Pattern=`^(0(\.\d+)?|1(\.0+)?)$`
-	Availability *string `json:"availability,omitempty"`
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:validation:Maximum=1
+	// +optional
+	GreenRatio *float64 `json:"greenRatio,omitempty"`
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:validation:Maximum=1
+	// +optional
+	Availability *float64 `json:"availability,omitempty"`
 
 	// scoring result (vector distance)
 	// +optional
-	Score *string `json:"score,omitempty"`
+	Score *float64 `json:"score,omitempty"`
 }
 
 type ClusterMetricsSnapshot struct {
-	// ratio 0..1 serialized as string
-	// +kubebuilder:validation:Pattern=`^(0(\.\d+)?|1(\.0+)?)$`
-	Availability string `json:"availability"`
+	// ratio 0..1
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:validation:Maximum=1
+	Availability float64 `json:"availability"`
 	// New: operator’s last measured cluster avg latency (ms) over the window.
 	// +optional
 	AvgLatencyMs *int64 `json:"avgLatencyMs,omitempty"`
+}
+
+// NodeMetrics is a high-level structure containing float64 metric values.
+type NodeMetrics struct {
+	Name         string  `json:"name"`
+	Ready        bool    `json:"ready"`
+	Availability float64 `json:"availability"`
+	GreenRatio   float64 `json:"greenRatio"`
 }
 
 // RejectedNode records a candidate that survived hard constraints but was not
@@ -238,6 +255,48 @@ type RuntimePolicyList struct {
 	metav1.TypeMeta `json:",inline"`
 	metav1.ListMeta `json:"metadata,omitempty"`
 	Items           []RuntimePolicy `json:"items"`
+}
+
+func (r *RuntimePolicy) PassesHard(m *NodeMetrics, clusterAvail float64, clusterAvgMs *int64) (bool, string) {
+	spec := r.Spec
+
+	// Cluster-level gates
+	if spec.Availability != nil && spec.Availability.ClusterAvailability != nil {
+		if clusterAvail < *spec.Availability.ClusterAvailability {
+			return false, fmt.Sprintf("cluster availability %.2f below min %.2f", clusterAvail, *spec.Availability.ClusterAvailability)
+		}
+	}
+
+	if spec.ClusterLatency != nil && spec.ClusterLatency.Mode == Hard && spec.ClusterLatency.MaxAvgMs != nil {
+		if clusterAvgMs == nil || *clusterAvgMs > *spec.ClusterLatency.MaxAvgMs {
+			cur := int64(-1)
+			if clusterAvgMs != nil {
+				cur = *clusterAvgMs
+			}
+			return false, fmt.Sprintf("cluster avg latency %dms exceeds max %dms", cur, *spec.ClusterLatency.MaxAvgMs)
+		}
+	}
+
+	// Node-level gates
+	if spec.Availability != nil && spec.Availability.RequireReady != nil && *spec.Availability.RequireReady && !m.Ready {
+		return false, "node not ready"
+	}
+
+	if spec.Availability != nil && spec.Availability.NodeAvailability != nil {
+		if m.Availability < *spec.Availability.NodeAvailability {
+			return false, fmt.Sprintf("node availability %.2f below min %.2f", m.Availability, *spec.Availability.NodeAvailability)
+		}
+	}
+
+	if spec.GreenEnergy != nil && spec.GreenEnergy.Mode == Hard && spec.GreenEnergy.MinRatio != nil {
+		if m.GreenRatio < *spec.GreenEnergy.MinRatio {
+			return false, fmt.Sprintf("green ratio %.2f below min %.2f", m.GreenRatio, *spec.GreenEnergy.MinRatio)
+		}
+	}
+
+	// Note: CPU/Memory constraints could be added here if node metrics included them.
+
+	return true, ""
 }
 
 func init() {

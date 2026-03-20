@@ -258,7 +258,7 @@ func StartLabelAPIServer() error {
 	}
 	log.Printf("label HTTP API listening on %s", addr)
 	log.Printf(" - route: /api/v1/nodes/:name/labels [POST]")
-	log.Printf(" - route: /api/v1/namespaces/:namespace/runtimepolicies [GET]")
+	log.Printf(" - route: /api/v1/namespaces/:namespace/policies [GET]")
 
 	srv := &http.Server{
 		Handler:           r,

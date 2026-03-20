@@ -31,14 +31,24 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"sync"
 	"time"
+
+	enacteuv1alpha1 "gitlab.ithaca.ece.uowm.gr/enact/application-policy-model-validator/api/v1alpha1"
 )
 
-// ApiMetrics implements MetricsProvider and TimeAvailabilityProvider
+// ApiMetrics implements MetricsProvider
 type ApiMetrics struct {
 	Client      *http.Client
 	BaseURL     string
 	ClusterName string
+
+	// Intelligence: Internal cache used to improve efficiency
+	mu           sync.RWMutex
+	latencyCache struct {
+		val  *float64
+		last time.Time
+	}
 }
 
 func NewApiMetricsFromEnv() *ApiMetrics {
@@ -54,33 +64,50 @@ func NewApiMetricsFromEnv() *ApiMetrics {
 	}
 }
 
-// ClusterAvgLatencyMs fetches from /latency/{cluster_name}
-func (a *ApiMetrics) ClusterAvgLatencyMs(ctx context.Context) (*int64, error) {
+// GetClusterLatency fetches from /latency/{cluster_name} with internal caching.
+func (a *ApiMetrics) GetClusterLatency(ctx context.Context) (*int64, error) {
+	const ttl = 30 * time.Second
+	now := time.Now()
+
+	a.mu.RLock()
+	if a.latencyCache.val != nil && now.Sub(a.latencyCache.last) < ttl {
+		val := int64(*a.latencyCache.val)
+		a.mu.RUnlock()
+		return &val, nil
+	}
+	a.mu.RUnlock()
+
 	url := fmt.Sprintf("%s/latency/%s", a.BaseURL, a.ClusterName)
 
 	var data struct {
-		// Matching Python: {"cluster": "...", "avg_latency_seconds": 0.05}
 		AvgLatencySeconds *float64 `json:"avg_latency_seconds"`
 	}
 
 	if err := a.getJson(ctx, url, &data); err != nil {
 		return nil, err
 	}
-	if data.AvgLatencySeconds == nil {
+
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	if data.AvgLatencySeconds != nil {
+		ms := *data.AvgLatencySeconds * 1000.0
+		a.latencyCache.val = &ms
+		a.latencyCache.last = now
+	}
+	
+	if a.latencyCache.val == nil {
 		return nil, nil
 	}
-
-	// Convert seconds to milliseconds for the controller
-	ms := int64(*data.AvgLatencySeconds * 1000)
-	return &ms, nil
+	val := int64(*a.latencyCache.val)
+	return &val, nil
 }
 
-// ClusterAvailability fetches from /availability/cluster/{cluster_name}
-func (a *ApiMetrics) ClusterAvailability(ctx context.Context) (*float64, error) {
+// GetClusterAvailability fetches from /availability/cluster/{cluster_name}
+func (a *ApiMetrics) GetClusterAvailability(ctx context.Context) (*float64, error) {
 	url := fmt.Sprintf("%s/availability/cluster/%s", a.BaseURL, a.ClusterName)
 
 	var data struct {
-		// Expected: {"availability": 0.99}
 		Availability *float64 `json:"availability"`
 	}
 
@@ -90,19 +117,24 @@ func (a *ApiMetrics) ClusterAvailability(ctx context.Context) (*float64, error) 
 	return data.Availability, nil
 }
 
-// NodeAvailability fetches from /availability/node/{node_name}
-func (a *ApiMetrics) NodeAvailability(ctx context.Context, nodeName string) (*float64, error) {
+// GetNodeMetrics fetches from /availability/node/{node_name} and returns high-level types.
+func (a *ApiMetrics) GetNodeMetrics(ctx context.Context, nodeName string) (*enacteuv1alpha1.NodeMetrics, error) {
 	url := fmt.Sprintf("%s/availability/node/%s", a.BaseURL, nodeName)
 
 	var data struct {
-		// Expected: {"availability": 0.95}
 		Availability *float64 `json:"availability"`
 	}
 
-	if err := a.getJson(ctx, url, &data); err != nil {
-		return nil, err
+	avail := 0.0
+	if err := a.getJson(ctx, url, &data); err == nil && data.Availability != nil {
+		avail = *data.Availability
 	}
-	return data.Availability, nil
+
+	return &enacteuv1alpha1.NodeMetrics{
+		Name:         nodeName,
+		Availability: avail,
+		// Ready and GreenRatio to be populated by the controller via labels/K8s status
+	}, nil
 }
 
 func (a *ApiMetrics) getJson(ctx context.Context, url string, target interface{}) error {
