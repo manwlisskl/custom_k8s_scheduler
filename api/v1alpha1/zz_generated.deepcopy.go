@@ -114,7 +114,7 @@ func (in *ClusterLatencyConstraint) DeepCopyInto(out *ClusterLatencyConstraint) 
 	*out = *in
 	if in.MaxAvgMs != nil {
 		in, out := &in.MaxAvgMs, &out.MaxAvgMs
-		*out = new(float64)
+		*out = new(int64)
 		**out = **in
 	}
 }
@@ -134,7 +134,7 @@ func (in *ClusterMetricsSnapshot) DeepCopyInto(out *ClusterMetricsSnapshot) {
 	*out = *in
 	if in.AvgLatencyMs != nil {
 		in, out := &in.AvgLatencyMs, &out.AvgLatencyMs
-		*out = new(float64)
+		*out = new(int64)
 		**out = **in
 	}
 }
