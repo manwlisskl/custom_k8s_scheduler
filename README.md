@@ -44,10 +44,9 @@ The project allows for easy deployment using **Helm**. The chart includes all ne
 
 2.  Install the chart (this installs the Controller and CRDs together):
     ```sh
-    helm upgrade --install appl ./chart \
-      --namespace {namespace} {--create-namespace} \ 
-      --set controllerManager.container.env.MONITOR_API_URL="" \
-      --set controllerManager.container.env.CLUSTER_NAME=""
+    helm upgrade --install appl ./dist/chart \
+    --set controllerManager.container.env.MONITOR_API_URL="" \
+    --set controllerManager.container.env.CLUSTER_NAME=""
     ```
 
 3.  Verify the installation:
@@ -100,8 +99,8 @@ spec:
 
   availability:
     requireReady: true
-    clusterAvailability: "0.70"
-    nodeAvailability: "0.70"
+    clusterAvailability: 0.70
+    nodeAvailability: 0.70
 
   appNamespace: enact
   appLabels:
@@ -116,7 +115,7 @@ spec:
       - eu-west-1a
 
   greenEnergy:
-    minRatio: "0.7"
+    minRatio: 0.7
     mode: Hard
 
   clusterLatency:
@@ -124,12 +123,12 @@ spec:
     mode: Soft
 
   cpu:
-    min: "2"
-    max: "4"
+    min: 2
+    max: 4
 
   memory:
-    min: "4Gi"
-    max: "8Gi"
+    min: 4096 #in MB
+    max: 8192 #in MB
 
   gpu:
     model: "NVIDIA A100"
