@@ -22,7 +22,7 @@
 
 # Run the compiler natively on the host
 # Run the compiler natively on the host
-FROM --platform=$BUILDPLATFORM golang:1.24 AS builder
+FROM --platform=$BUILDPLATFORM golang:1.25 AS builder
 
 WORKDIR /workspace
 
