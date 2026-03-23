@@ -21,6 +21,7 @@
 #    Panagiotis Sarigiannidis - academic supervision
 
 # Run the compiler natively on the host
+# Run the compiler natively on the host
 FROM --platform=$BUILDPLATFORM golang:1.24 AS builder
 
 WORKDIR /workspace
@@ -41,13 +42,16 @@ ARG TARGETARCH
 RUN --mount=type=cache,target=/root/.cache/go-build \
     --mount=type=cache,target=/go/pkg/mod \
     CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
-    go build -trimpath -o manager cmd/main.go
+    go build -trimpath -o manager cmd/main.go && \
+    CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
+    go build -trimpath -o scheduler cmd/scheduler/main.go
 
 FROM gcr.io/distroless/static:nonroot
 
 WORKDIR /
 
 COPY --from=builder /workspace/manager .
+COPY --from=builder /workspace/scheduler .
 
 USER 65532:65532
 

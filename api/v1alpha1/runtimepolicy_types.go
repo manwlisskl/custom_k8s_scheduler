@@ -201,10 +201,12 @@ type ClusterMetricsSnapshot struct {
 
 // NodeMetrics is a high-level structure containing float64 metric values.
 type NodeMetrics struct {
-	Name         string  `json:"name"`
-	Ready        bool    `json:"ready"`
-	Availability float64 `json:"availability"`
-	GreenRatio   float64 `json:"greenRatio"`
+	Name           string  `json:"name"`
+	Ready          bool    `json:"ready"`
+	Availability   float64 `json:"availability"`
+	GreenRatio     float64 `json:"greenRatio"`
+	CPUAvailable   float64 `json:"cpuAvailable"`    // in cores
+	MemoryAvailable float64 `json:"memoryAvailable"` // in MB
 }
 
 // RejectedNode records a candidate that survived hard constraints but was not
@@ -296,10 +298,27 @@ func (r *RuntimePolicy) PassesHard(m *NodeMetrics, clusterAvail float64, cluster
 		}
 	}
 
-	// Note: CPU/Memory constraints could be added here if node metrics included them.
+	if spec.CPU != nil {
+		if spec.CPU.Min != nil && m.CPUAvailable < *spec.CPU.Min {
+			return false, fmt.Sprintf("node CPU available %.2f below min %.2f", m.CPUAvailable, *spec.CPU.Min)
+		}
+		if spec.CPU.Max != nil && m.CPUAvailable > *spec.CPU.Max {
+			return false, fmt.Sprintf("node CPU available %.2f exceeds max %.2f", m.CPUAvailable, *spec.CPU.Max)
+		}
+	}
+
+	if spec.Memory != nil {
+		if spec.Memory.Min != nil && m.MemoryAvailable < *spec.Memory.Min {
+			return false, fmt.Sprintf("node memory available %.2f below min %.2f", m.MemoryAvailable, *spec.Memory.Min)
+		}
+		if spec.Memory.Max != nil && m.MemoryAvailable > *spec.Memory.Max {
+			return false, fmt.Sprintf("node memory available %.2f exceeds max %.2f", m.MemoryAvailable, *spec.Memory.Max)
+		}
+	}
 
 	return true, ""
 }
+
 
 func (r *RuntimePolicy) CalculateScore(m *NodeMetrics, clusterAvgMs *int64) float64 {
 	spec := r.Spec

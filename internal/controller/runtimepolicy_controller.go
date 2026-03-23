@@ -42,10 +42,15 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/util/retry"
 
+	"reflect"
+
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
+	"sigs.k8s.io/controller-runtime/pkg/predicate"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	enacteuv1alpha1 "gitlab.ithaca.ece.uowm.gr/enact/application-policy-model-validator/api/v1alpha1"
@@ -78,6 +83,37 @@ func isNodeReady(node corev1.Node) bool {
 	return false
 }
 
+func (r *RuntimePolicyReconciler) getAvailableResources(ctx context.Context, node *corev1.Node) (float64, float64, error) {
+	var podList corev1.PodList
+	if err := r.List(ctx, &podList, client.MatchingFields{"spec.nodeName": node.Name}); err != nil {
+		// If indexing is not set up, fall back to listing all and filtering
+		if err := r.List(ctx, &podList); err != nil {
+			return 0, 0, err
+		}
+	}
+
+	allocatableCPU := float64(node.Status.Allocatable.Cpu().MilliValue()) / 1000.0
+	allocatableMem := float64(node.Status.Allocatable.Memory().Value()) / (1024 * 1024)
+
+	requestedCPU := 0.0
+	requestedMem := 0.0
+
+	for _, pod := range podList.Items {
+		if pod.Spec.NodeName != node.Name {
+			continue
+		}
+		if pod.Status.Phase == corev1.PodSucceeded || pod.Status.Phase == corev1.PodFailed {
+			continue
+		}
+		for _, container := range pod.Spec.Containers {
+			requestedCPU += float64(container.Resources.Requests.Cpu().MilliValue()) / 1000.0
+			requestedMem += float64(container.Resources.Requests.Memory().Value()) / (1024 * 1024)
+		}
+	}
+
+	return math.Max(0, allocatableCPU-requestedCPU), math.Max(0, allocatableMem-requestedMem), nil
+}
+
 func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	logger := logf.FromContext(ctx)
 
@@ -89,30 +125,44 @@ func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 		return ctrl.Result{}, nil
 	}
 
-	// Dynamic metrics from provider (intelligence moved to provider)
-	clusterAvgMs, _ := r.Metrics.GetClusterLatency(ctx)
-	clusterAvailPtr, _ := r.Metrics.GetClusterAvailability(ctx)
+	// Dynamic metrics from provider
+	clusterAvgMs, errL := r.Metrics.GetClusterLatency(ctx)
+	clusterAvailPtr, errA := r.Metrics.GetClusterAvailability(ctx)
+
+	if errL != nil || errA != nil {
+		logger.Error(fmt.Errorf("metrics API error: latencyErr=%v, availErr=%v", errL, errA), "Failed to fetch cluster metrics")
+		_ = retry.RetryOnConflict(retry.DefaultBackoff, func() error {
+			latest := &enacteuv1alpha1.RuntimePolicy{}
+			if err := r.Get(ctx, req.NamespacedName, latest); err != nil {
+				return err
+			}
+			latest.Status.ChosenNode = ""
+			latest.Status.Reason = "API is down, cant fetch metrics"
+			setAvailableCondition(latest, false)
+			return r.Status().Update(ctx, latest)
+		})
+		return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
+	}
+
 	clusterAvail := 1.0
 	if clusterAvailPtr != nil {
 		clusterAvail = *clusterAvailPtr
 	}
 
 	// 1) One-time selection check (Efficiency/Design)
-	// If a node is already chosen, we stick with it as long as it satisfies the policy.
 	if rp.Status.ChosenNode != "" {
 		m, err := r.Metrics.GetNodeMetrics(ctx, rp.Status.ChosenNode)
 		if err == nil {
 			var node corev1.Node
 			if err := r.Get(ctx, types.NamespacedName{Name: rp.Status.ChosenNode}, &node); err == nil {
 				m.Ready = isNodeReady(node)
-				// Re-verify hard constraints for the existing node
+				m.CPUAvailable, m.MemoryAvailable, _ = r.getAvailableResources(ctx, &node)
+				m.GreenRatio = greenRatioOfLabels(node.Labels)
 				if ok, _ := rp.PassesHard(m, clusterAvail, clusterAvgMs); ok {
-					// Node is still valid, skip full re-selection logic (One-time selection efficiency)
 					return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
 				}
 			}
 		}
-		// Node gone, not ready, or fails policy; fall through to full reconcile
 	}
 
 	// 2) list nodes for candidates
@@ -126,20 +176,21 @@ func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 	var winners []enacteuv1alpha1.NodeMetricsSnapshot
 	var bestScore float64 = math.MaxFloat64
 	var reason string
-	
+
 	for i := range nl.Items {
 		n := &nl.Items[i]
 		if !matchesSelector(n, rp.Spec.NodeSelector) {
 			continue
 		}
-		
+
 		m, err := r.Metrics.GetNodeMetrics(ctx, n.Name)
 		if err != nil {
 			continue
 		}
 		m.Ready = isNodeReady(*n)
-		m.GreenRatio = greenRatioOfLabels(n.Labels) // Important: Set this before PassesHard
-		
+		m.GreenRatio = greenRatioOfLabels(n.Labels)
+		m.CPUAvailable, m.MemoryAvailable, _ = r.getAvailableResources(ctx, n)
+
 		if ok, res := rp.PassesHard(m, clusterAvail, clusterAvgMs); ok {
 			score := rp.CalculateScore(m, clusterAvgMs)
 			snapshot := enacteuv1alpha1.NodeMetricsSnapshot{
@@ -151,17 +202,14 @@ func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 			}
 			filtered = append(filtered, snapshot)
 
-			// Update winners based on score and Green Ratio tie-breaker
 			if len(winners) == 0 || score < bestScore {
 				bestScore = score
 				winners = []enacteuv1alpha1.NodeMetricsSnapshot{snapshot}
 			} else if score == bestScore {
-				// Tie-breaker: Better Green Ratio (higher is better)
 				currentBestRatio := 0.0
 				if winners[0].GreenRatio != nil {
 					currentBestRatio = *winners[0].GreenRatio
 				}
-				
 				if *snapshot.GreenRatio > currentBestRatio {
 					winners = []enacteuv1alpha1.NodeMetricsSnapshot{snapshot}
 				} else if *snapshot.GreenRatio == currentBestRatio {
@@ -180,9 +228,6 @@ func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 	// 4) selection (Vector distance ranking with random tie-breaker)
 	chosen := ""
 	if len(winners) > 0 {
-		// Stable random selection from ties
-		// (Seeding not added to stay compliant with 'removed deprecated seed' preference, 
-		// but will pick one from winners list)
 		winnerIdx := 0
 		if len(winners) > 1 {
 			winnerIdx = rand.Intn(len(winners))
@@ -191,7 +236,6 @@ func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 		reason = fmt.Sprintf("selected based on vector distance score (%.4f)", *winners[winnerIdx].Score)
 	}
 
-	// Populate RejectedNodes
 	var rejected []enacteuv1alpha1.RejectedNode
 	for _, cand := range filtered {
 		if cand.Name != chosen {
@@ -279,6 +323,14 @@ func (r *RuntimePolicyReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		r.Metrics = NoopMetrics{}
 	}
 
+	// Add indexer for pods by node name
+	if err := mgr.GetFieldIndexer().IndexField(context.Background(), &corev1.Pod{}, "spec.nodeName", func(rawObj client.Object) []string {
+		pod := rawObj.(*corev1.Pod)
+		return []string{pod.Spec.NodeName}
+	}); err != nil {
+		return err
+	}
+
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&enacteuv1alpha1.RuntimePolicy{}).
 		Watches(&corev1.Node{}, handler.EnqueueRequestsFromMapFunc(func(ctx context.Context, obj client.Object) []reconcile.Request {
@@ -294,6 +346,14 @@ func (r *RuntimePolicyReconciler) SetupWithManager(mgr ctrl.Manager) error {
 				}})
 			}
 			return reqs
+		}), builder.WithPredicates(predicate.Funcs{
+			UpdateFunc: func(e event.UpdateEvent) bool {
+				// Only trigger if labels changed
+				return !reflect.DeepEqual(e.ObjectOld.GetLabels(), e.ObjectNew.GetLabels())
+			},
+			CreateFunc: func(e event.CreateEvent) bool { return true },
+			DeleteFunc: func(e event.DeleteEvent) bool { return true },
 		})).
 		Complete(r)
 }
+

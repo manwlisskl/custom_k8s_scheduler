@@ -1,0 +1,45 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "chart.fullname" . }}-scheduler
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "chart.labels" . | nindent 4 }}
+    component: scheduler
+spec:
+  replicas: {{ .Values.scheduler.replicas | default 1 }}
+  selector:
+    matchLabels:
+      {{- include "chart.selectorLabels" . | nindent 6 }}
+      component: scheduler
+  template:
+    metadata:
+      labels:
+        {{- include "chart.labels" . | nindent 8 }}
+        component: scheduler
+    spec:
+      serviceAccountName: {{ include "chart.fullname" . }}-scheduler
+      containers:
+      - name: scheduler
+        image: {{ .Values.scheduler.image.repository }}:{{ .Values.scheduler.image.tag | default .Values.controllerManager.container.image.tag }}
+        imagePullPolicy: {{ .Values.scheduler.image.imagePullPolicy | default "Always" }}
+        command:
+        - /scheduler
+        args:
+        - --config=/etc/kubernetes/scheduler-config.yaml
+        - --v=2
+        {{- if .Values.controllerManager.container.env }}
+        env:
+          {{- range $name, $value := .Values.controllerManager.container.env }}
+          - name: {{ $name | quote }}
+            value: {{ $value | quote }}
+          {{- end }}
+        {{- end }}
+        volumeMounts:
+        - name: scheduler-config
+          mountPath: /etc/kubernetes
+          readOnly: true
+      volumes:
+      - name: scheduler-config
+        configMap:
+          name: {{ include "chart.fullname" . }}-scheduler-config

@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "chart.fullname" . }}-scheduler-config
+  namespace: {{ .Release.Namespace }}
+spec:
+  scheduler-config.yaml: |
+    apiVersion: kubescheduler.config.k8s.io/v1
+    kind: KubeSchedulerConfiguration
+    profiles:
+      - schedulerName: {{ .Values.scheduler.name | default "enact-scheduler" }}
+        plugins:
+          filter:
+            enabled:
+              - name: EnactScheduler
+          score:
+            enabled:
+              - name: EnactScheduler
+                weight: 1
