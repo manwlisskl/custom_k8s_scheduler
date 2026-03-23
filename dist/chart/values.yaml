@@ -26,7 +26,7 @@ controllerManager:
   container:
     image:
       repository: gitlab.ithaca.ece.uowm.gr:5050/enact/application-policy-model-validator
-      tag: custom-scheduler-appl
+      tag: custom_scheduler-appl
       imagePullPolicy: Always
     
     imagePullSecrets:
@@ -117,8 +117,8 @@ apiService:
 
 scheduler:
   replicas: 1
-  name: custom-scheduler
+  name: CustomScheduler
   image:
-    repository: gitlab.ithaca.ece.uowm.gr:5050/enact/application-policy-model-validator-scheduler
-    tag: custom-scheduler-appl
+    repository: gitlab.ithaca.ece.uowm.gr:5050/enact/application-policy-model-validator
+    tag: custom_scheduler-appl
     imagePullPolicy: Always  

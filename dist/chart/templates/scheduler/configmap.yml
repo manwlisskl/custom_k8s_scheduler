@@ -3,17 +3,17 @@ kind: ConfigMap
 metadata:
   name: {{ include "chart.fullname" . }}-scheduler-config
   namespace: {{ .Release.Namespace }}
-spec:
+data:
   scheduler-config.yaml: |
     apiVersion: kubescheduler.config.k8s.io/v1
     kind: KubeSchedulerConfiguration
     profiles:
-      - schedulerName: {{ .Values.scheduler.name | default "enact-scheduler" }}
+      - schedulerName: {{ .Values.scheduler.name | default "CustomScheduler" }}
         plugins:
           filter:
             enabled:
-              - name: EnactScheduler
+              - name: CustomScheduler
           score:
             enabled:
-              - name: EnactScheduler
+              - name: CustomScheduler
                 weight: 1
