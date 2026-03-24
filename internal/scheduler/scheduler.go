@@ -24,6 +24,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/util/sets"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/kube-scheduler/framework"
@@ -41,6 +42,7 @@ type CustomScheduler struct {
 	client client.Client
 }
 
+var _ framework.PreFilterPlugin = &CustomScheduler{}
 var _ framework.FilterPlugin = &CustomScheduler{}
 var _ framework.ScorePlugin = &CustomScheduler{}
 
@@ -64,6 +66,32 @@ func (s *CustomScheduler) Name() string {
 	return Name
 }
 
+func (s *CustomScheduler) PreFilter(ctx context.Context, state framework.CycleState, pod *corev1.Pod, nodes []framework.NodeInfo) (*framework.PreFilterResult, *framework.Status) {
+	policyName := pod.Annotations[PolicyAnnotation]
+	if policyName == "" {
+		return nil, nil
+	}
+
+	var rp enacteuv1alpha1.RuntimePolicy
+	if err := s.client.Get(ctx, client.ObjectKey{Name: policyName, Namespace: pod.Namespace}, &rp); err != nil {
+		return nil, framework.NewStatus(framework.Error, fmt.Sprintf("failed to get policy %s: %v", policyName, err))
+	}
+
+	if rp.Status.ChosenNode == "" {
+		return nil, framework.NewStatus(framework.Unschedulable, "controller has not yet chosen a node for this policy")
+	}
+
+	// Surgically target ONLY the chosen node.
+	// The scheduler will skip scanning all other nodes for this pod.
+	return &framework.PreFilterResult{
+		NodeNames: sets.New(rp.Status.ChosenNode),
+	}, nil
+}
+
+func (s *CustomScheduler) PreFilterExtensions() framework.PreFilterExtensions {
+	return nil
+}
+
 func (s *CustomScheduler) Filter(ctx context.Context, state framework.CycleState, pod *corev1.Pod, nodeInfo framework.NodeInfo) *framework.Status {
 	policyName := pod.Annotations[PolicyAnnotation]
 	if policyName == "" {
@@ -75,14 +103,13 @@ func (s *CustomScheduler) Filter(ctx context.Context, state framework.CycleState
 		return framework.NewStatus(framework.Error, "node not found")
 	}
 
+	// Although PreFilter already limited the pool to the ChosenNode, we keep this for consistency.
+	// In the hybrid approach, we let the default K8s plugins (ResourcesFit, Taints, etc.)
+	// perform the "sanity checks". If those pass and this is the ChosenNode, we return nil.
+	
 	var rp enacteuv1alpha1.RuntimePolicy
 	if err := s.client.Get(ctx, client.ObjectKey{Name: policyName, Namespace: pod.Namespace}, &rp); err != nil {
 		return framework.NewStatus(framework.Error, fmt.Sprintf("failed to get policy %s: %v", policyName, err))
-	}
-
-	// The ONLY job is to follow the controller's chosen node
-	if rp.Status.ChosenNode == "" {
-		return framework.NewStatus(framework.Unschedulable, "controller has not yet chosen a node for this policy")
 	}
 
 	if node.Name != rp.Status.ChosenNode {
