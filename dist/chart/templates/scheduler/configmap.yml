@@ -10,7 +10,7 @@ data:
     leaderElection:
       leaderElect: true 
       resourceName: "custom-scheduler"
-      resourceNamespace: "kube-system"
+      resourceNamespace: {{ .Release.Namespace }}
     profiles:
       - schedulerName: {{ .Values.scheduler.name | default "CustomScheduler" }}
         plugins:

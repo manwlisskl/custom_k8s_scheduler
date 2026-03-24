@@ -9,30 +9,33 @@ kind: ClusterRole
 metadata:
   name: {{ include "chart.fullname" . }}-scheduler
 rules:
+# READ-ONLY: For making scheduling decisions
 - apiGroups: [""]
-  resources: ["nodes", "pods", "configmaps", "services", "replicationcontrollers", "endpoints", "events", "persistentvolumeclaims", "persistentvolumes", "replicationcontrollers/finalizers", "pods/status", "namespaces"]
-  verbs: ["get", "list", "watch", "update", "patch"]
+  resources: ["nodes", "pods", "configmaps", "services", "replicationcontrollers", "endpoints", "persistentvolumeclaims", "persistentvolumes", "namespaces"]
+  verbs: ["get", "list", "watch"] 
+# CHEDULING: The core Binding action
 - apiGroups: [""]
   resources: ["pods/binding", "bindings"]
   verbs: ["create"]
-- apiGroups: ["apps", "extensions"]
-  resources: ["replicasets", "statefulsets"]
-  verbs: ["get", "list", "watch"]
-- apiGroups: ["policy"]
-  resources: ["poddisruptionbudgets"]
-  verbs: ["get", "list", "watch"]
-- apiGroups: ["storage.k8s.io"]
-  resources: ["storageclasses", "csinodes", "csidrivers", "csistoragecapacities", "volumeattachments"]
-  verbs: ["get", "list", "watch"]
-- apiGroups: ["resource.k8s.io"]
-  resources: ["deviceclasses", "resourceslices", "resourceclaims"]
-  verbs: ["get", "list", "watch"]
-- apiGroups: ["enact.eu"]
-  resources: ["runtimepolicies"]
-  verbs: ["get", "list", "watch"]
+# STATUS & FINALIZERS: Necessary for track keeping
+- apiGroups: [""]
+  resources: ["pods/status", "nodes/status"]
+  verbs: ["patch", "update"]
+- apiGroups: [""]
+  resources: ["replicationcontrollers/finalizers", "pods/finalizers"]
+  verbs: ["update"]
+# FEEDBACK: Creating Events, logs
+- apiGroups: [""]
+  resources: ["events"]
+  verbs: ["create", "patch", "update"]
+# LEADER ELECTION: Managing the Lock
 - apiGroups: ["coordination.k8s.io"]
   resources: ["leases"]
   verbs: ["get", "list", "watch", "create", "update", "patch"]
+# DISCOVERY: Reading other K8s objects 
+- apiGroups: ["apps", "extensions", "policy", "storage.k8s.io", "resource.k8s.io", "enact.eu"]
+  resources: ["replicasets", "statefulsets", "poddisruptionbudgets", "storageclasses", "csinodes", "csidrivers", "csistoragecapacities", "volumeattachments", "deviceclasses", "resourceslices", "resourceclaims", "runtimepolicies"]
+  verbs: ["get", "list", "watch"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
