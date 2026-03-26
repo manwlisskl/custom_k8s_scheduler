@@ -43,8 +43,6 @@ type CustomScheduler struct {
 }
 
 var _ framework.PreFilterPlugin = &CustomScheduler{}
-var _ framework.FilterPlugin = &CustomScheduler{}
-var _ framework.ScorePlugin = &CustomScheduler{}
 
 func New(ctx context.Context, obj runtime.Object, h framework.Handle) (framework.Plugin, error) {
 	scheme := runtime.NewScheme()
@@ -92,24 +90,4 @@ func (s *CustomScheduler) PreFilterExtensions() framework.PreFilterExtensions {
 	return nil
 }
 
-func (s *CustomScheduler) Filter(ctx context.Context, state framework.CycleState, pod *corev1.Pod, nodeInfo framework.NodeInfo) *framework.Status {
-	policyName := pod.Annotations[PolicyAnnotation]
-	if policyName == "" {
-		return nil
-	}
 
-	node := nodeInfo.Node()
-	if node == nil {
-		return framework.NewStatus(framework.Error, "node not found")
-	}
-
-	return nil
-}
-
-func (s *CustomScheduler) Score(ctx context.Context, state framework.CycleState, pod *corev1.Pod, nodeInfo framework.NodeInfo) (int64, *framework.Status) {
-	return 0, nil
-}
-
-func (s *CustomScheduler) ScoreExtensions() framework.ScoreExtensions {
-	return nil
-}

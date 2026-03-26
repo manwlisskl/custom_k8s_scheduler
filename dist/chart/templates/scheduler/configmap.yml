@@ -17,9 +17,3 @@ data:
           filter:
             disabled:
               - name: NodeResourcesFit
-            enabled:
-              - name: CustomScheduler
-          score:
-            enabled:
-              - name: CustomScheduler
-                weight: 1
