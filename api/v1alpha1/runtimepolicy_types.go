@@ -199,10 +199,12 @@ type ClusterMetricsSnapshot struct {
 	AvgLatencyMs *int64 `json:"avgLatencyMs,omitempty"`
 }
 
-// NodeMetrics is a high-level structure containing float64 metric values.
+// NodeMetrics is a high-level structure containing characteristis and float64 metric values.
 type NodeMetrics struct {
 	Name           string  `json:"name"`
 	Ready          bool    `json:"ready"`
+	Region         string  `json:"region"`
+	Zone           string  `json:"zone"`
 	Availability   float64 `json:"availability"`
 	GreenRatio     float64 `json:"greenRatio"`
 	CPUAvailable   float64 `json:"cpuAvailable"`    // in cores
@@ -313,6 +315,33 @@ func (r *RuntimePolicy) PassesHard(m *NodeMetrics, clusterAvail float64, cluster
 		}
 		if spec.Memory.Max != nil && m.MemoryAvailable > *spec.Memory.Max {
 			return false, fmt.Sprintf("node memory available %.2f exceeds max %.2f", m.MemoryAvailable, *spec.Memory.Max)
+		}
+	}
+
+	if spec.Location != nil && spec.Location.Mode == Hard {
+		if len(spec.Location.Regions) > 0 {
+			found := false
+			for _, r := range spec.Location.Regions {
+				if r == m.Region {
+					found = true
+					break
+				}
+			}
+			if !found {
+				return false, fmt.Sprintf("node region %q not in allowed regions %v", m.Region, spec.Location.Regions)
+			}
+		}
+		if len(spec.Location.Zones) > 0 {
+			found := false
+			for _, z := range spec.Location.Zones {
+				if z == m.Zone {
+					found = true
+					break
+				}
+			}
+			if !found {
+				return false, fmt.Sprintf("node zone %q not in allowed zones %v", m.Zone, spec.Location.Zones)
+			}
 		}
 	}
 

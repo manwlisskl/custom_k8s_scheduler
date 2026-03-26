@@ -158,6 +158,8 @@ func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 				m.Ready = isNodeReady(node)
 				m.CPUAvailable, m.MemoryAvailable, _ = r.getAvailableResources(ctx, &node)
 				m.GreenRatio = greenRatioOfLabels(node.Labels)
+				m.Region = node.Labels[LabelRegion]
+				m.Zone = node.Labels[LabelZone]
 				if ok, _ := rp.PassesHard(m, clusterAvail, clusterAvgMs); ok {
 					return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
 				}
@@ -189,6 +191,8 @@ func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 		}
 		m.Ready = isNodeReady(*n)
 		m.GreenRatio = greenRatioOfLabels(n.Labels)
+		m.Region = n.Labels[LabelRegion]
+		m.Zone = n.Labels[LabelZone]
 		m.CPUAvailable, m.MemoryAvailable, _ = r.getAvailableResources(ctx, n)
 
 		if ok, res := rp.PassesHard(m, clusterAvail, clusterAvgMs); ok {
@@ -196,6 +200,8 @@ func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 			snapshot := enacteuv1alpha1.NodeMetricsSnapshot{
 				Name:         n.Name,
 				Ready:        m.Ready,
+				Region:       m.Region,
+				Zone:         m.Zone,
 				Availability: &m.Availability,
 				GreenRatio:   &m.GreenRatio,
 				Score:        &score,

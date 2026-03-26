@@ -25,9 +25,9 @@ rules:
   resources: ["replicationcontrollers/finalizers", "pods/finalizers"]
   verbs: ["update"]
 # FEEDBACK: Creating Events, logs
-- apiGroups: [""]
+- apiGroups: ["", "events.k8s.io"]
   resources: ["events"]
-  verbs: ["create", "patch", "update"]
+  verbs: ["create", "patch", "update", "list"]
 # LEADER ELECTION: Managing the Lock
 - apiGroups: ["coordination.k8s.io"]
   resources: ["leases"]
