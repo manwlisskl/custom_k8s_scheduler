@@ -158,8 +158,8 @@ func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 				m.Ready = isNodeReady(node)
 				m.CPUAvailable, m.MemoryAvailable, _ = r.getAvailableResources(ctx, &node)
 				m.GreenRatio = greenRatioOfLabels(node.Labels)
-				m.Region = node.Labels[LabelRegion]
-				m.Zone = node.Labels[LabelZone]
+				m.Region = regionOfLabels(node.Labels)
+				m.Zone = zoneOfLabels(node.Labels)
 				if ok, _ := rp.PassesHard(m, clusterAvail, clusterAvgMs); ok {
 					return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
 				}
@@ -191,8 +191,8 @@ func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 		}
 		m.Ready = isNodeReady(*n)
 		m.GreenRatio = greenRatioOfLabels(n.Labels)
-		m.Region = n.Labels[LabelRegion]
-		m.Zone = n.Labels[LabelZone]
+		m.Region = regionOfLabels(n.Labels)
+		m.Zone = zoneOfLabels(n.Labels)
 		m.CPUAvailable, m.MemoryAvailable, _ = r.getAvailableResources(ctx, n)
 
 		if ok, res := rp.PassesHard(m, clusterAvail, clusterAvgMs); ok {
@@ -296,12 +296,55 @@ func matchesSelector(n *corev1.Node, sel map[string]string) bool {
 }
 
 func greenRatioOfLabels(labels map[string]string) float64 {
-	if gr := strings.TrimSpace(labels[LabelGreenRatio]); gr != "" {
+	gr := labels[LabelGreenRatio]
+	if gr == "" {
+		for k, v := range labels {
+			if strings.HasSuffix(k, "/green-ratio") || k == "green-ratio" {
+				gr = v
+				break
+			}
+		}
+	}
+	if gr := strings.TrimSpace(gr); gr != "" {
 		if f, err := strconv.ParseFloat(gr, 64); err == nil {
 			return f
 		}
 	}
 	return 0
+}
+
+func regionOfLabels(labels map[string]string) string {
+	if val := labels[LabelRegion]; val != "" {
+		return val
+	}
+	if val := labels["topology.kubernetes.io/region"]; val != "" {
+		return val
+	}
+	for k, v := range labels {
+		if strings.HasSuffix(k, "/region") || k == "region" {
+			if v != "" {
+				return v
+			}
+		}
+	}
+	return ""
+}
+
+func zoneOfLabels(labels map[string]string) string {
+	if val := labels[LabelZone]; val != "" {
+		return val
+	}
+	if val := labels["topology.kubernetes.io/zone"]; val != "" {
+		return val
+	}
+	for k, v := range labels {
+		if strings.HasSuffix(k, "/zone") || k == "zone" {
+			if v != "" {
+				return v
+			}
+		}
+	}
+	return ""
 }
 
 func setAvailableCondition(rp *enacteuv1alpha1.RuntimePolicy, ok bool) {
