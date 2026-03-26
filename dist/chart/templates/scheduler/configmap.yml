@@ -15,6 +15,8 @@ data:
       - schedulerName: {{ .Values.scheduler.name | default "CustomScheduler" }}
         plugins:
           filter:
+            disabled:
+              - name: NodeResourcesFit
             enabled:
               - name: CustomScheduler
           score:

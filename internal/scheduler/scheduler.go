@@ -103,19 +103,6 @@ func (s *CustomScheduler) Filter(ctx context.Context, state framework.CycleState
 		return framework.NewStatus(framework.Error, "node not found")
 	}
 
-	// Although PreFilter already limited the pool to the ChosenNode, we keep this for consistency.
-	// In the hybrid approach, we let the default K8s plugins (ResourcesFit, Taints, etc.)
-	// perform the "sanity checks". If those pass and this is the ChosenNode, we return nil.
-	
-	var rp enacteuv1alpha1.RuntimePolicy
-	if err := s.client.Get(ctx, client.ObjectKey{Name: policyName, Namespace: pod.Namespace}, &rp); err != nil {
-		return framework.NewStatus(framework.Error, fmt.Sprintf("failed to get policy %s: %v", policyName, err))
-	}
-
-	if node.Name != rp.Status.ChosenNode {
-		return framework.NewStatus(framework.Unschedulable, fmt.Sprintf("node %s is not the chosen node %s from policy status", node.Name, rp.Status.ChosenNode))
-	}
-
 	return nil
 }
 
