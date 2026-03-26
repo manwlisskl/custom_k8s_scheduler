@@ -138,6 +138,8 @@ func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 			continue
 		}
 		m.Ready = isNodeReady(*n)
+		m.Region = regionOfLabels(n.Labels)
+		m.Zone = zoneOfLabels(n.Labels)
 		m.GreenRatio = greenRatioOfLabels(n.Labels) // Important: Set this before PassesHard
 		
 		if ok, res := rp.PassesHard(m, clusterAvail, clusterAvgMs); ok {
@@ -145,6 +147,8 @@ func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 			snapshot := enacteuv1alpha1.NodeMetricsSnapshot{
 				Name:         n.Name,
 				Ready:        m.Ready,
+				Region:       m.Region,
+				Zone:         m.Zone,
 				Availability: &m.Availability,
 				GreenRatio:   &m.GreenRatio,
 				Score:        &score,
@@ -245,9 +249,63 @@ func matchesSelector(n *corev1.Node, sel map[string]string) bool {
 	return true
 }
 
+func regionOfLabels(labels map[string]string) string {
+	if v := strings.TrimSpace(labels[LabelRegion]); v != "" {
+		return v
+	}
+	if v := strings.TrimSpace(labels["topology.kubernetes.io/region"]); v != "" {
+		return v
+	}
+	for k, v := range labels {
+		if strings.HasSuffix(k, "/region") {
+			if tv := strings.TrimSpace(v); tv != "" {
+				return tv
+			}
+		}
+	}
+	if v := strings.TrimSpace(labels["region"]); v != "" {
+		return v
+	}
+	return ""
+}
+
+func zoneOfLabels(labels map[string]string) string {
+	if v := strings.TrimSpace(labels[LabelZone]); v != "" {
+		return v
+	}
+	if v := strings.TrimSpace(labels["topology.kubernetes.io/zone"]); v != "" {
+		return v
+	}
+	for k, v := range labels {
+		if strings.HasSuffix(k, "/zone") {
+			if tv := strings.TrimSpace(v); tv != "" {
+				return tv
+			}
+		}
+	}
+	if v := strings.TrimSpace(labels["zone"]); v != "" {
+		return v
+	}
+	return ""
+}
+
 func greenRatioOfLabels(labels map[string]string) float64 {
-	if gr := strings.TrimSpace(labels[LabelGreenRatio]); gr != "" {
-		if f, err := strconv.ParseFloat(gr, 64); err == nil {
+	if v := strings.TrimSpace(labels[LabelGreenRatio]); v != "" {
+		if f, err := strconv.ParseFloat(v, 64); err == nil {
+			return f
+		}
+	}
+	for k, v := range labels {
+		if strings.HasSuffix(k, "/green-ratio") {
+			if tv := strings.TrimSpace(v); tv != "" {
+				if f, err := strconv.ParseFloat(tv, 64); err == nil {
+					return f
+				}
+			}
+		}
+	}
+	if v := strings.TrimSpace(labels["green-ratio"]); v != "" {
+		if f, err := strconv.ParseFloat(v, 64); err == nil {
 			return f
 		}
 	}
