@@ -40,11 +40,10 @@ const (
 
 type CustomScheduler struct {
 	handle framework.Handle
-	client client.Client
+	reader cache.Cache
 }
 
 var _ framework.PreFilterPlugin = &CustomScheduler{}
-var _ framework.FilterPlugin = &CustomScheduler{}
 
 func New(ctx context.Context, obj runtime.Object, h framework.Handle) (framework.Plugin, error) {
 	scheme := runtime.NewScheme()
@@ -71,20 +70,9 @@ func New(ctx context.Context, obj runtime.Object, h framework.Handle) (framework
 		return nil, fmt.Errorf("failed to sync scheduler cache")
 	}
 
-	// Create a delegating client that uses the cache for reads
-	dc, err := client.New(h.KubeConfig(), client.Options{
-		Scheme: scheme,
-		Cache: &client.CacheOptions{
-			Reader: c,
-		},
-	})
-	if err != nil {
-		return nil, fmt.Errorf("failed to create delegating client: %v", err)
-	}
-
 	return &CustomScheduler{
 		handle: h,
-		client: dc,
+		reader: c,
 	}, nil
 }
 
@@ -99,7 +87,7 @@ func (s *CustomScheduler) PreFilter(ctx context.Context, state framework.CycleSt
 	}
 
 	var rp enacteuv1alpha1.RuntimePolicy
-	if err := s.client.Get(ctx, client.ObjectKey{Name: policyName, Namespace: pod.Namespace}, &rp); err != nil {
+	if err := s.reader.Get(ctx, client.ObjectKey{Name: policyName, Namespace: pod.Namespace}, &rp); err != nil {
 		return nil, framework.NewStatus(framework.Error, fmt.Sprintf("failed to get policy %s: %v", policyName, err))
 	}
 
@@ -115,10 +103,6 @@ func (s *CustomScheduler) PreFilter(ctx context.Context, state framework.CycleSt
 }
 
 func (s *CustomScheduler) PreFilterExtensions() framework.PreFilterExtensions {
-	return nil
-}
-
-func (s *CustomScheduler) Filter(ctx context.Context, state framework.CycleState, pod *corev1.Pod, nodeInfo framework.NodeInfo) *framework.Status {
 	return nil
 }
 
