@@ -1,0 +1,32 @@
+{{- if .Values.scheduler.metrics.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "chart.fullname" . }}-scheduler-metrics
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "chart.labels" . | nindent 4 }}
+    component: scheduler
+    # Required for Prometheus Operator to pick up this monitor
+    release: {{ .Values.scheduler.metrics.prometheusRelease | default "infra" }}
+spec:
+  # This maps the Service's 'scheduler-name' label to the Prometheus 'job' label
+  jobLabel: scheduler-name
+  selector:
+    matchLabels:
+      {{- include "chart.selectorLabels" . | nindent 6 }}
+      component: scheduler
+      # This matches the label added to the Service metadata
+      scheduler-name: {{ .Values.scheduler.name | default "CustomScheduler" }}
+      release: {{ .Values.scheduler.metrics.prometheusRelease | default "infra" }}
+  namespaceSelector:
+    matchNames:
+      - {{ .Release.Namespace }}
+  endpoints:
+  - port: metrics
+    path: /metrics
+    scheme: https
+    tlsConfig:
+      insecureSkipVerify: true
+    interval: 30s
+{{- end }}

@@ -95,7 +95,7 @@ func (a *ApiMetrics) GetClusterLatency(ctx context.Context) (*int64, error) {
 		a.latencyCache.val = &ms
 		a.latencyCache.last = now
 	}
-	
+
 	if a.latencyCache.val == nil {
 		return nil, nil
 	}

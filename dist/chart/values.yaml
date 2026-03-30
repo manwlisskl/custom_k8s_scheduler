@@ -37,7 +37,7 @@ controllerManager:
       - "--metrics-bind-address=:8443"
       - "--health-probe-bind-address=:8081"
     env:
-        MONITOR_API_URL: ""
+        METRICS_API_URL: ""
         CLUSTER_NAME: ""
 
     resources:
@@ -121,4 +121,9 @@ scheduler:
   image:
     repository: gitlab.ithaca.ece.uowm.gr:5050/enact/application-policy-model-validator
     tag: custom_scheduler-appl
-    imagePullPolicy: Always  
+    imagePullPolicy: Always
+  metrics:
+    enabled: true
+    port: 10259
+    # Matches the release label of your kube-prometheus-stack
+    prometheusRelease: infra

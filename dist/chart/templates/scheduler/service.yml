@@ -1,0 +1,24 @@
+{{- if .Values.scheduler.metrics.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "chart.fullname" . }}-scheduler-metrics
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "chart.labels" . | nindent 4 }}
+    component: scheduler
+    scheduler-name: {{ .Values.scheduler.name | default "CustomScheduler" }}
+    # Use the same Prometheus release label for consistent discovery
+    release: {{ .Values.scheduler.metrics.prometheusRelease | default "infra" }}
+spec:
+  # The component: scheduler label matches your Pod template labels
+  selector:
+    {{- include "chart.selectorLabels" . | nindent 4 }}
+    component: scheduler
+  ports:
+  - name: metrics
+    # Standard scheduler metrics port
+    port: {{ .Values.scheduler.metrics.port | default 10259 }}
+    targetPort: {{ .Values.scheduler.metrics.port | default 10259 }}
+    protocol: TCP
+{{- end }}

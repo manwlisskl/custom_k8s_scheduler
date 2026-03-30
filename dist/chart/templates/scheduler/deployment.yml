@@ -32,6 +32,9 @@ spec:
         args:
         - --config=/etc/kubernetes/scheduler-config.yaml
         - --v=2
+        - --bind-address=0.0.0.0
+        - --secure-port=10259
+        - --authorization-always-allow-paths=/healthz,/readyz,/livez,/metrics
         {{- if .Values.controllerManager.container.env }}
         env:
           {{- range $name, $value := .Values.controllerManager.container.env }}

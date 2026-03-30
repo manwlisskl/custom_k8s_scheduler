@@ -30,6 +30,7 @@ import (
 	"k8s.io/kube-scheduler/framework"
 	enacteuv1alpha1 "gitlab.ithaca.ece.uowm.gr/enact/application-policy-model-validator/api/v1alpha1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/cache"
 )
 
 const (
@@ -50,14 +51,40 @@ func New(ctx context.Context, obj runtime.Object, h framework.Handle) (framework
 	utilruntime.Must(clientgoscheme.AddToScheme(scheme))
 	utilruntime.Must(enacteuv1alpha1.AddToScheme(scheme))
 
-	c, err := client.New(h.KubeConfig(), client.Options{Scheme: scheme})
+	// Creating a cache specifically for the RuntimePolicy resource
+	c, err := cache.New(h.KubeConfig(), cache.Options{
+		Scheme: scheme,
+	})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to create cache: %v", err)
+	}
+
+	// Starting the cache in a separate goroutine
+	go func() {
+		if err := c.Start(context.Background()); err != nil {
+			utilruntime.HandleError(fmt.Errorf("failed to start scheduler cache: %v", err))
+		}
+	}()
+
+	// Wait for the cache to sync before continuing to ensure valid scheduling
+	if !c.WaitForCacheSync(context.Background()) {
+		return nil, fmt.Errorf("failed to sync scheduler cache")
+	}
+
+	// Create a delegating client that uses the cache for reads
+	dc, err := client.New(h.KubeConfig(), client.Options{
+		Scheme: scheme,
+		Cache: &client.CacheOptions{
+			Reader: c,
+		},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to create delegating client: %v", err)
 	}
 
 	return &CustomScheduler{
 		handle: h,
-		client: c,
+		client: dc,
 	}, nil
 }
 
