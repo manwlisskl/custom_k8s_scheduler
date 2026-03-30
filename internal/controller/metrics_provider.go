@@ -27,6 +27,7 @@ package controller
 
 import (
 	"context"
+	"fmt"
 	enacteuv1alpha1 "gitlab.ithaca.ece.uowm.gr/enact/application-policy-model-validator/api/v1alpha1"
 )
 
@@ -37,11 +38,15 @@ type MetricsProvider interface {
 	GetClusterAvailability(ctx context.Context) (*float64, error)
 }
 
-// NoopMetrics returns no dynamic metrics.
+// NoopMetrics is used when dynamic metrics are disabled.
 type NoopMetrics struct{}
 
 func (NoopMetrics) GetNodeMetrics(ctx context.Context, nodeName string) (*enacteuv1alpha1.NodeMetrics, error) {
-	return &enacteuv1alpha1.NodeMetrics{Name: nodeName, Ready: true, Availability: 1.0, GreenRatio: 0.0}, nil
+	return nil, fmt.Errorf("no available metrics (NoopMetrics)")
 }
-func (NoopMetrics) GetClusterLatency(context.Context) (*int64, error)       { return nil, nil }
-func (NoopMetrics) GetClusterAvailability(context.Context) (*float64, error) { return nil, nil }
+func (NoopMetrics) GetClusterLatency(context.Context) (*int64, error) {
+	return nil, fmt.Errorf("no available metrics (NoopMetrics)")
+}
+func (NoopMetrics) GetClusterAvailability(context.Context) (*float64, error) {
+	return nil, fmt.Errorf("no available metrics (NoopMetrics)")
+}

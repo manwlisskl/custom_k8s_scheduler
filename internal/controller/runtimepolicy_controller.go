@@ -137,7 +137,7 @@ func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 				return err
 			}
 			latest.Status.ChosenNode = ""
-			latest.Status.Reason = "API is down, cant fetch metrics"
+			latest.Status.Reason = "no available metrics"
 			setAvailableCondition(latest, false)
 			return r.Status().Update(ctx, latest)
 		})
@@ -152,17 +152,29 @@ func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 	// 1) One-time selection check (Efficiency/Design)
 	if rp.Status.ChosenNode != "" {
 		m, err := r.Metrics.GetNodeMetrics(ctx, rp.Status.ChosenNode)
-		if err == nil {
-			var node corev1.Node
-			if err := r.Get(ctx, types.NamespacedName{Name: rp.Status.ChosenNode}, &node); err == nil {
-				m.Ready = isNodeReady(node)
-				m.CPUAvailable, m.MemoryAvailable, _ = r.getAvailableResources(ctx, &node)
-				m.GreenRatio = greenRatioOfLabels(node.Labels)
-				m.Region = regionOfLabels(node.Labels)
-				m.Zone = zoneOfLabels(node.Labels)
-				if ok, _ := rp.PassesHard(m, clusterAvail, clusterAvgMs); ok {
-					return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
+		if err != nil {
+			// If we can't even get metrics for the chosen node, stop immediately
+			_ = retry.RetryOnConflict(retry.DefaultBackoff, func() error {
+				latest := &enacteuv1alpha1.RuntimePolicy{}
+				if err := r.Get(ctx, req.NamespacedName, latest); err != nil {
+					return err
 				}
+				latest.Status.ChosenNode = ""
+				latest.Status.Reason = "no available metrics"
+				setAvailableCondition(latest, false)
+				return r.Status().Update(ctx, latest)
+			})
+			return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
+		}
+		var node corev1.Node
+		if err := r.Get(ctx, types.NamespacedName{Name: rp.Status.ChosenNode}, &node); err == nil {
+			m.Ready = isNodeReady(node)
+			m.CPUAvailable, m.MemoryAvailable, _ = r.getAvailableResources(ctx, &node)
+			m.GreenRatio = greenRatioOfLabels(node.Labels)
+			m.Region = regionOfLabels(node.Labels)
+			m.Zone = zoneOfLabels(node.Labels)
+			if ok, _ := rp.PassesHard(m, clusterAvail, clusterAvgMs); ok {
+				return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
 			}
 		}
 	}
@@ -187,7 +199,9 @@ func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 
 		m, err := r.Metrics.GetNodeMetrics(ctx, n.Name)
 		if err != nil {
-			continue
+			reason = "no available metrics"
+			filtered = nil // reset filtered to ensure no nodes are considered
+			break
 		}
 		m.Ready = isNodeReady(*n)
 		m.GreenRatio = greenRatioOfLabels(n.Labels)
