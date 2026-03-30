@@ -125,14 +125,16 @@ func (a *ApiMetrics) GetNodeMetrics(ctx context.Context, nodeName string) (*enac
 		Availability *float64 `json:"availability"`
 	}
 
-	avail := 0.0
-	if err := a.getJson(ctx, url, &data); err == nil && data.Availability != nil {
-		avail = *data.Availability
+	if err := a.getJson(ctx, url, &data); err != nil {
+		return nil, err
+	}
+	if data.Availability == nil {
+		return nil, fmt.Errorf("availability metric missing for node %s", nodeName)
 	}
 
 	return &enacteuv1alpha1.NodeMetrics{
 		Name:         nodeName,
-		Availability: avail,
+		Availability: *data.Availability,
 		// Ready and GreenRatio to be populated by the controller via labels/K8s status
 	}, nil
 }

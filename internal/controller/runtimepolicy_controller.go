@@ -89,9 +89,25 @@ func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 		return ctrl.Result{}, nil
 	}
 
-	// Dynamic metrics from provider (intelligence moved to provider)
-	clusterAvgMs, _ := r.Metrics.GetClusterLatency(ctx)
-	clusterAvailPtr, _ := r.Metrics.GetClusterAvailability(ctx)
+	// Dynamic metrics from provider
+	clusterAvgMs, errL := r.Metrics.GetClusterLatency(ctx)
+	clusterAvailPtr, errA := r.Metrics.GetClusterAvailability(ctx)
+
+	if errL != nil || errA != nil {
+		logger.Error(fmt.Errorf("metrics fetch error: latencyErr=%v, availErr=%v", errL, errA), "Failed to fetch cluster metrics")
+		_ = retry.RetryOnConflict(retry.DefaultBackoff, func() error {
+			latest := &enacteuv1alpha1.RuntimePolicy{}
+			if err := r.Get(ctx, req.NamespacedName, latest); err != nil {
+				return err
+			}
+			latest.Status.ChosenNode = ""
+			latest.Status.Reason = "no available metrics"
+			setAvailableCondition(latest, false)
+			return r.Status().Update(ctx, latest)
+		})
+		return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
+	}
+
 	clusterAvail := 1.0
 	if clusterAvailPtr != nil {
 		clusterAvail = *clusterAvailPtr
@@ -101,18 +117,27 @@ func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 	// If a node is already chosen, we stick with it as long as it satisfies the policy.
 	if rp.Status.ChosenNode != "" {
 		m, err := r.Metrics.GetNodeMetrics(ctx, rp.Status.ChosenNode)
-		if err == nil {
-			var node corev1.Node
-			if err := r.Get(ctx, types.NamespacedName{Name: rp.Status.ChosenNode}, &node); err == nil {
-				m.Ready = isNodeReady(node)
-				// Re-verify hard constraints for the existing node
-				if ok, _ := rp.PassesHard(m, clusterAvail, clusterAvgMs); ok {
-					// Node is still valid, skip full re-selection logic (One-time selection efficiency)
-					return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
+		if err != nil {
+			// If we can't get metrics for the chosen node, stop immediately
+			_ = retry.RetryOnConflict(retry.DefaultBackoff, func() error {
+				latest := &enacteuv1alpha1.RuntimePolicy{}
+				if err := r.Get(ctx, req.NamespacedName, latest); err != nil {
+					return err
 				}
+				latest.Status.ChosenNode = ""
+				latest.Status.Reason = "no available metrics"
+				setAvailableCondition(latest, false)
+				return r.Status().Update(ctx, latest)
+			})
+			return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
+		}
+		var node corev1.Node
+		if err := r.Get(ctx, types.NamespacedName{Name: rp.Status.ChosenNode}, &node); err == nil {
+			m.Ready = isNodeReady(node)
+			if ok, _ := rp.PassesHard(m, clusterAvail, clusterAvgMs); ok {
+				return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
 			}
 		}
-		// Node gone, not ready, or fails policy; fall through to full reconcile
 	}
 
 	// 2) list nodes for candidates
@@ -135,7 +160,9 @@ func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 		
 		m, err := r.Metrics.GetNodeMetrics(ctx, n.Name)
 		if err != nil {
-			continue
+			reason = "no available metrics"
+			filtered = nil
+			break
 		}
 		m.Ready = isNodeReady(*n)
 		m.Region = regionOfLabels(n.Labels)
