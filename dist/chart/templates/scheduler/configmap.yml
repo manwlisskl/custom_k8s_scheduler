@@ -22,3 +22,12 @@ data:
               - name: CustomScheduler
             disabled:
               - name: NodeResourcesFit
+          score:
+            disabled:
+              - name: ImageLocality
+              - name: TaintToleration
+              - name: NodeAffinity
+              - name: NodeResourcesBalancedAllocation
+              - name: NodeResourcesFit
+              - name: InterPodAffinity
+              - name: PodTopologySpread
