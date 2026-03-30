@@ -47,12 +47,17 @@ var _ framework.PreFilterPlugin = &CustomScheduler{}
 
 func New(ctx context.Context, obj runtime.Object, h framework.Handle) (framework.Plugin, error) {
 	scheme := runtime.NewScheme()
-	utilruntime.Must(clientgoscheme.AddToScheme(scheme))
+	// We only include our custom types to keeps the cache lean and fast at startup
 	utilruntime.Must(enacteuv1alpha1.AddToScheme(scheme))
+	// Necessary for metadata lookups
+	utilruntime.Must(clientgoscheme.AddToScheme(scheme))
 
-	// Creating a cache specifically for the RuntimePolicy resource
+	// Specialized cache that only watches your RuntimePolicy resource
 	c, err := cache.New(h.KubeConfig(), cache.Options{
 		Scheme: scheme,
+		ByObject: map[client.Object]cache.ByObject{
+			&enacteuv1alpha1.RuntimePolicy{}: {},
+		},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to create cache: %v", err)
