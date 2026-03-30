@@ -14,6 +14,11 @@ data:
     profiles:
       - schedulerName: {{ .Values.scheduler.name | default "CustomScheduler" }}
         plugins:
+          preFilter:
+            enabled:
+              - name: CustomScheduler
           filter:
+            enabled:
+              - name: CustomScheduler
             disabled:
               - name: NodeResourcesFit
