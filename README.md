@@ -52,8 +52,8 @@ The following table defines how the Controller handles different metrics based o
 | :--- | :--- | :--- |
 | **Location** | Node must match exactly or is disqualified | **Ignored** |
 | **Green Ratio** | Node must meet minimum threshold | Used in **Scoring Phase** |
-| **Cluster Latency** | Node must be below max latency | Used in **Scoring Phase** |
-| **Cluster Availability** | Node must meet minimum availability | **Ignored** |
+| **Cluster Latency** | Cluster must be below max latency | Used in **Scoring Phase** |
+| **Cluster Availability** | Cluster must meet minimum availability | **Ignored** |
 | **Node Availability** | Node must meet minimum availability | Used in **Scoring Phase** |
 
  **Note on Scoring:** If a constraint is set to **Soft**, the node will not be disqualified if it fails the criteria. Instead, the Controller will use the value to score and rank the node against other candidates to find the most optimal placement.
