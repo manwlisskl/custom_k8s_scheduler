@@ -21,11 +21,14 @@ package scheduler
 import (
 	"context"
 	"fmt"
+	"sync"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/util/sets"
+	"k8s.io/client-go/dynamic"
+	"k8s.io/client-go/dynamic/dynamicinformer"
 	"k8s.io/client-go/tools/cache"
 	"k8s.io/kube-scheduler/framework"
 	enacteuv1alpha1 "gitlab.ithaca.ece.uowm.gr/enact/application-policy-model-validator/api/v1alpha1"
@@ -41,16 +44,31 @@ type CustomScheduler struct {
 	lister cache.GenericLister
 }
 
+var (
+	// Singleton factory to avoid redundant cache initialization
+	customInformerFactory dynamicinformer.DynamicSharedInformerFactory
+	once                  sync.Once
+)
+
 var _ framework.PreFilterPlugin = &CustomScheduler{}
 
 func New(ctx context.Context, obj runtime.Object, h framework.Handle) (framework.Plugin, error) {
 	gvr := enacteuv1alpha1.GroupVersion.WithResource("runtimepolicies")
 
-	// Use the scheduler's SharedInformerFactory
-	informer, err := h.SharedInformerFactory().ForResource(gvr)
-	if err != nil {
-		return nil, err
+	once.Do(func() {
+		dynamicClient, err := dynamic.NewForConfig(h.KubeConfig())
+		if err != nil {
+			return
+		}
+		customInformerFactory = dynamicinformer.NewDynamicSharedInformerFactory(dynamicClient, 0)
+		customInformerFactory.Start(ctx.Done())
+	})
+
+	if customInformerFactory == nil {
+		return nil, fmt.Errorf("failed to create custom informer factory")
 	}
+
+	informer := customInformerFactory.ForResource(gvr)
 
 	return &CustomScheduler{
 		handle: h,
