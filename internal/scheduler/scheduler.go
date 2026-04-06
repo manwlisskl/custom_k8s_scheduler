@@ -22,6 +22,7 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -30,6 +31,7 @@ import (
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/dynamic/dynamicinformer"
 	"k8s.io/client-go/tools/cache"
+	"k8s.io/klog/v2"
 	"k8s.io/kube-scheduler/framework"
 	enacteuv1alpha1 "gitlab.ithaca.ece.uowm.gr/enact/application-policy-model-validator/api/v1alpha1"
 )
@@ -54,15 +56,19 @@ var _ framework.PreFilterPlugin = &CustomScheduler{}
 
 func New(ctx context.Context, obj runtime.Object, h framework.Handle) (framework.Plugin, error) {
 	gvr := enacteuv1alpha1.GroupVersion.WithResource("runtimepolicies")
+	klog.V(2).InfoS("Initializing CustomScheduler plugin", "gvr", gvr)
 
 	var informer cache.SharedIndexInformer
 	once.Do(func() {
+		klog.V(2).InfoS("Creating custom dynamic informer factory for RuntimePolicy")
 		dynamicClient, err := dynamic.NewForConfig(h.KubeConfig())
 		if err != nil {
+			klog.ErrorS(err, "Failed to create dynamic client for scheduler cache")
 			return
 		}
+		// Using a long-lived stop channel for the lifecycle of the scheduler binary
 		customInformerFactory = dynamicinformer.NewDynamicSharedInformerFactory(dynamicClient, 0)
-		customInformerFactory.Start(ctx.Done())
+		customInformerFactory.Start(context.Background().Done())
 	})
 
 	if customInformerFactory == nil {
@@ -72,9 +78,14 @@ func New(ctx context.Context, obj runtime.Object, h framework.Handle) (framework
 	genericInformer := customInformerFactory.ForResource(gvr)
 	informer = genericInformer.Informer()
 
-	// Wait for the cache to sync to avoid "not found" errors during the first few scheduling cycles
-	if !cache.WaitForCacheSync(ctx.Done(), informer.HasSynced) {
-		return nil, fmt.Errorf("failed to sync custom informer cache")
+	// Wait for the cache with a 10-second timeout to avoid hanging the scheduler startup indefinitely
+	klog.V(2).InfoS("Waiting for custom informer cache sync")
+	syncCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if !cache.WaitForCacheSync(syncCtx.Done(), informer.HasSynced) {
+		klog.Warning("Custom informer cache failed to sync within timeout; first scheduling attempts might fail")
+	} else {
+		klog.V(2).InfoS("Custom informer cache synced effectively")
 	}
 
 	return &CustomScheduler{
