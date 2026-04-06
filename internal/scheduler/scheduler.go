@@ -55,6 +55,7 @@ var _ framework.PreFilterPlugin = &CustomScheduler{}
 func New(ctx context.Context, obj runtime.Object, h framework.Handle) (framework.Plugin, error) {
 	gvr := enacteuv1alpha1.GroupVersion.WithResource("runtimepolicies")
 
+	var informer cache.SharedIndexInformer
 	once.Do(func() {
 		dynamicClient, err := dynamic.NewForConfig(h.KubeConfig())
 		if err != nil {
@@ -68,11 +69,17 @@ func New(ctx context.Context, obj runtime.Object, h framework.Handle) (framework
 		return nil, fmt.Errorf("failed to create custom informer factory")
 	}
 
-	informer := customInformerFactory.ForResource(gvr)
+	genericInformer := customInformerFactory.ForResource(gvr)
+	informer = genericInformer.Informer()
+
+	// Wait for the cache to sync to avoid "not found" errors during the first few scheduling cycles
+	if !cache.WaitForCacheSync(ctx.Done(), informer.HasSynced) {
+		return nil, fmt.Errorf("failed to sync custom informer cache")
+	}
 
 	return &CustomScheduler{
 		handle: h,
-		lister: informer.Lister(),
+		lister: genericInformer.Lister(),
 	}, nil
 }
 
