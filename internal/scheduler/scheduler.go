@@ -26,6 +26,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/dynamic"
@@ -50,6 +51,7 @@ var (
 	// Singleton factory to avoid redundant cache initialization
 	customInformerFactory dynamicinformer.DynamicSharedInformerFactory
 	once                  sync.Once
+	stopCh                = make(chan struct{})
 )
 
 var _ framework.PreFilterPlugin = &CustomScheduler{}
@@ -68,7 +70,7 @@ func New(ctx context.Context, obj runtime.Object, h framework.Handle) (framework
 		}
 		// Using a long-lived stop channel for the lifecycle of the scheduler binary
 		customInformerFactory = dynamicinformer.NewDynamicSharedInformerFactory(dynamicClient, 0)
-		customInformerFactory.Start(context.Background().Done())
+		customInformerFactory.Start(stopCh)
 	})
 
 	if customInformerFactory == nil {
@@ -85,7 +87,11 @@ func New(ctx context.Context, obj runtime.Object, h framework.Handle) (framework
 	if !cache.WaitForCacheSync(syncCtx.Done(), informer.HasSynced) {
 		klog.Warning("Custom informer cache failed to sync within timeout; first scheduling attempts might fail")
 	} else {
-		klog.V(2).InfoS("Custom informer cache synced effectively")
+		count := 0
+		if items, err := genericInformer.Lister().List(labels.Everything()); err == nil {
+			count = len(items)
+		}
+		klog.V(2).InfoS("Custom informer cache synced effectively", "policy_count", count)
 	}
 
 	return &CustomScheduler{
