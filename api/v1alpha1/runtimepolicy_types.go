@@ -217,6 +217,9 @@ type RejectedNode struct {
 
 // RuntimePolicyStatus defines the observed state of RuntimePolicy.
 type RuntimePolicyStatus struct {
+	// +optional
+	ObservedGeneration int64 `json:"observedGeneration,omitempty"`
+
 	// +listType=map
 	// +listMapKey=type
 	// +optional

@@ -102,6 +102,7 @@ func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 			}
 			latest.Status.ChosenNode = ""
 			latest.Status.Reason = "no available metrics"
+			latest.Status.ObservedGeneration = latest.Generation
 			setAvailableCondition(latest, false)
 			return r.Status().Update(ctx, latest)
 		})
@@ -115,7 +116,7 @@ func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 
 	// 1) One-time selection check (Efficiency/Design)
 	// If a node is already chosen, we stick with it as long as it satisfies the policy.
-	if rp.Status.ChosenNode != "" {
+	if rp.Status.ChosenNode != "" && rp.Generation == rp.Status.ObservedGeneration {
 		m, err := r.Metrics.GetNodeMetrics(ctx, rp.Status.ChosenNode)
 		if err != nil {
 			// If we can't get metrics for the chosen node, stop immediately
@@ -126,6 +127,7 @@ func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 				}
 				latest.Status.ChosenNode = ""
 				latest.Status.Reason = "no available metrics"
+				latest.Status.ObservedGeneration = latest.Generation
 				setAvailableCondition(latest, false)
 				return r.Status().Update(ctx, latest)
 			})
@@ -248,6 +250,7 @@ func (r *RuntimePolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 		latest.Status.ChosenNode = chosen
 		latest.Status.RejectedNodes = rejected
 		latest.Status.Reason = reason
+		latest.Status.ObservedGeneration = latest.Generation
 		setAvailableCondition(latest, chosen != "")
 
 		return r.Status().Update(ctx, latest)
